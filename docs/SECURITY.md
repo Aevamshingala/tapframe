@@ -1,0 +1,82 @@
+# Tapframe — Security Register
+
+Living record of what could leak or be abused, what protects against it, and what is still open. **Updated after every task**, like PROGRESS.md and DECISIONS.md. A task isn't done until its security impact is written here (even "no change").
+
+No system is 100 % secure. The goal of this file is that every known risk is either **closed by a tested control** or **listed as open, with an owner task and a severity**, so nothing is forgotten when the project ends.
+
+Severity: **High** = real user or company data can leak, or a developer's machine/project can be harmed · **Medium** = needs another mistake or a malicious demo to matter · **Low** = defence in depth.
+
+---
+
+## 1. What we protect, and from whom
+
+| Asset                                                   | Where it lives                   | Who must not get it                                      |
+| ------------------------------------------------------- | -------------------------------- | -------------------------------------------------------- |
+| Developer's real project files                          | Developer machine                | The build must never modify them                         |
+| Visitor's data on the host site (cookies, DOM, storage) | Host page origin                 | The demo app, the runtime                                |
+| Visitor's accounts on real APIs (cookies, tokens)       | Visitor's browser                | Demo apps, other demos                                   |
+| Real data from live APIs (live mode)                    | Runtime origin while a demo runs | Other demos, other sites                                 |
+| Secrets recorded into a demo (HAR, storage seed)        | Inside the `.tapframe` file      | Everyone: **a `.tapframe` file is public** once embedded |
+| Demo content (app bundle, seed files)                   | `.tapframe` file, Cache Storage  | Nobody in particular: treat it as public                 |
+
+**Trust boundaries**
+
+1. **Host page ↔ runtime origin.** Separated by origin. The iframe needs `allow-same-origin` only because the runtime origin is ours, never the host's.
+2. **Runtime ↔ demo app.** Both run on the runtime origin, so this is **not** a security boundary (see SEC-R1).
+3. **Demo ↔ demo.** All demos share the runtime origin, so this is **not** a security boundary either (see SEC-R1).
+4. **Demo ↔ network.** Enforced by the service worker and the CSP: only recorded origins (replay) or explicitly listed hosts (live) are reachable.
+5. **CLI ↔ developer project.** The CLI reads the project and writes only to `<project>/.tapframe/` and the output file.
+
+---
+
+## 2. Controls in place
+
+| ID     | Control                                                                                                                                                                                                                                                                 | Where                                          | Verified by                                                                           |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------- |
+| SEC-C1 | Builds run in a copy at `<project>/.tapframe/build-<id>/`; the real project is never written. Build ids are validated; existing build folders are never reused; deletion is limited to `.tapframe/build-*` and removes the `node_modules` junction without following it | `@tapframe/core` workspace                     | `workspace.test.ts` (project snapshot unchanged, 5 bad ids, 5 refused delete targets) |
+| SEC-C2 | Zip path safety: no `..`, `.`, empty segments, absolute paths, drive letters, backslashes or NUL; symlinks/junctions never packed                                                                                                                                       | `core` paths, files                            | `paths.test.ts`, `pack.test.ts`                                                       |
+| SEC-C3 | Zip-bomb limits: ≤ 20,000 entries, ≤ 100 MB per entry, ≤ 200 MB total, checked on declared sizes before decompressing and on actual bytes while decompressing; size lies → `integrity`; no ZIP64/encryption                                                             | `@tapframe/core/zip` (used by CLI and runtime) | `zip.test.ts` (crafted zips)                                                          |
+| SEC-C4 | Integrity: every file has a sha256 in `hashes.json` and every hash has a file                                                                                                                                                                                           | `core` unpack, runtime unpack                  | `pack.test.ts`; runtime tests (M1.3)                                                  |
+| SEC-C5 | App HTML CSP: no `'unsafe-eval'`, `frame-src 'none'`, `connect-src` = least privilege per network policy (replay-only → HAR origins only; live → live hosts only); sources validated so a manifest value can't inject directives                                        | runtime `csp.ts`                               | `csp.test.ts`                                                                         |
+| SEC-C6 | Network policy: `replay-only` is the default; only hosts explicitly listed in `liveHosts` can reach the network; `live` ignores the HAR; wildcard entries never match                                                                                                   | runtime `har.ts`                               | `har.test.ts`                                                                         |
+| SEC-C7 | Replayed responses never set cookies (`set-cookie` dropped) and drop hop/encoding headers                                                                                                                                                                               | runtime `har.ts`                               | `har.test.ts`                                                                         |
+| SEC-C8 | A navigation's `__s` maps only to a session that exists; a forged id is ignored                                                                                                                                                                                         | runtime `session-map.ts`                       | `session-map.test.ts`                                                                 |
+| SEC-C9 | Supply chain: exact dependency versions, lockfile committed, dependency install scripts blocked except an allowlist (`pnpm.onlyBuiltDependencies`)                                                                                                                      | root `package.json`                            | CI install                                                                            |
+
+---
+
+## 3. Open risks
+
+| ID     | Sev    | Risk                                                                                                                                                                                                                                                                                                                                                                                 | Plan                                                                                                                                                                                                                                                                                                | Owner         | Status                |
+| ------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | --------------------- |
+| SEC-R1 | High   | **Shared runtime origin.** Every demo runs on the same origin, so a demo's code can read Cache Storage, IndexedDB, cookies and service-worker state of any other demo the visitor opened recently (≤ 2 h), and can message the worker. Cached files are public anyway, but **data a live-mode demo stores in IndexedDB or cookies (e.g. a login token) is readable by another demo** | M1.4: client.js already isolates `localStorage`/`sessionStorage`; **decision needed** to also isolate `indexedDB` and `document.cookie` per session. Phase 2: one origin per project/tenant (e.g. per-project subdomain) before hosting third-party demos                                           | M1.4, Phase 2 | Open: decision needed |
+| SEC-R2 | High   | **Live mode carries real data.** Requests reach real APIs; a visitor might log in inside a demo; the visitor's own cookies for that API could be sent                                                                                                                                                                                                                                | M1.3: live fetches use `credentials: 'omit'` (visitor cookies never sent) and `referrerPolicy: 'no-referrer'`; only listed hosts. M1.10: CLI prints a warning when a build uses `live` or `replay-then-live`                                                                                        | M1.3, M1.10   | In progress           |
+| SEC-R3 | High   | **Secrets inside the `.tapframe` file.** A recorded HAR can hold `Authorization`/`Cookie` headers, tokens and personal data in responses; `seed/storage.json` can hold tokens. The file is public once embedded                                                                                                                                                                      | **Decision needed:** CLI build scans the HAR and storage seed and strips request headers (`Authorization`, `Cookie`, `X-Api-Key` …) and `Set-Cookie`, and warns about token-like values. `tapframe record` (M3) never records those headers. Docs tell developers to record with test accounts only | M1.10, M3     | Open: decision needed |
+| SEC-R4 | Medium | **Integrity is not authenticity.** `hashes.json` detects corruption, not a file rebuilt by someone else with new hashes                                                                                                                                                                                                                                                              | Phase 2: signed builds, or only serve files from the hosted product                                                                                                                                                                                                                                 | Phase 2       | Accepted for Phase 1  |
+| SEC-R5 | Medium | **postMessage leaks.** The manifest or replies could be posted to the wrong window                                                                                                                                                                                                                                                                                                   | M1.3: `runtime.ready` carries no data; everything else is posted only to the origin that sent `runtime.load`, and only to `window.parent`/`opener`. M1.5: player checks `event.source` and `event.origin`                                                                                           | M1.3, M1.5    | In progress           |
+| SEC-R6 | Medium | **Worker messages from any same-origin page** (`session.files`, `claim`, `cleanup`) could overwrite another session's files                                                                                                                                                                                                                                                          | M1.3: `session.files` accepted only from a `/runtime.html` client, never overwrites an existing session, session id format enforced. Residual risk is covered by SEC-R1                                                                                                                             | M1.3          | In progress           |
+| SEC-R7 | Low    | **Guessable session ids** would let a page attach to another session                                                                                                                                                                                                                                                                                                                 | M1.3: runtime enforces `[A-Za-z0-9_-]{16,128}`; M1.5: player generates ids with `crypto.getRandomValues`                                                                                                                                                                                            | M1.3, M1.5    | In progress           |
+| SEC-R8 | Low    | CSP allows `'unsafe-inline'` scripts and styles (frameworks need it), so it doesn't stop XSS inside the developer's own app                                                                                                                                                                                                                                                          | Accepted: the app is the developer's code; the CSP's job is to limit the network                                                                                                                                                                                                                    | —             | Accepted              |
+| SEC-R9 | Low    | Real Safari / iOS behaviour (storage partitioning, ITP) untested                                                                                                                                                                                                                                                                                                                     | Test on Apple hardware when available (D9)                                                                                                                                                                                                                                                          | D9            | Open                  |
+
+---
+
+## 4. Per-task security checklist
+
+Answer these for every task and record the result in its PROGRESS.md entry and here:
+
+1. Does it write files? Only inside `.tapframe/` or the chosen output path?
+2. Does it read untrusted input (a `.tapframe` file, a HAR, a config, a postMessage)? Is every field validated, with size limits?
+3. Does it send anything over the network or via postMessage? To exactly which origin, with which credentials?
+4. Can one demo affect another demo, the host page or the developer's machine?
+5. Could a secret or personal data end up in a built file, a log or an error message?
+6. New dependency? Exact version, needed, no install script?
+
+---
+
+## 5. Change log
+
+| Date       | Task             | Change                                                                                     |
+| ---------- | ---------------- | ------------------------------------------------------------------------------------------ |
+| 2026-11-20 | Register created | Controls SEC-C1…C9 from M1.1/M1.2; risks SEC-R1…R9                                         |
+| 2026-11-20 | M1.2 decisions   | `live` ignores the HAR (SEC-C6); CSP per policy (SEC-C5); wildcards never match live hosts |

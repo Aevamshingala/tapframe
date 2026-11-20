@@ -6,6 +6,41 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M1.2: runtime pure modules (2026-11-20)
+
+**Status:** ☑ done, approved 2026-11-20.
+
+**Requirement:** Spec › Runtime origin › Service worker (session mapping, routing table, HTML CSP, HAR replay) and Unit tests › `runtime`, plus C1 (CSP `connect-src` includes HAR origins and `liveHosts`) and C3 (`ignoreParams`). ROADMAP acceptance: unit tests for every routing-table row, ignoreParams, POST body hash, replay order, 503 miss body, CSP includes HAR origins.
+
+**Plan:** pure, dependency-free modules that `sw.js` (M1.3) calls, so the worker itself stays thin glue around Cache Storage and `fetch`. Browser APIs only (URL, TextEncoder, atob, `crypto.subtle`), which Node 20+ also has, so the tests run the same code.
+
+**Files affected:** `packages/runtime/src/lib/{har,routing,session-map,csp}.ts` + 4 test files, `src/index.ts`, `package.json` (`@tapframe/schema` for types, real `vitest run`), `tsconfig.json` (DOM lib).
+
+**Changes made:**
+
+- **har.ts:** `normalizeUrl` (drop ignoreParams, sort by name then value, drop fragment, origin normalized), `harKey` (method uppercased, body sha256 for POST/PUT/PATCH), `sha256Hex` (`crypto.subtle`), `indexHar` (HAR 1.2 → key → recorded responses in order; base64 or text bodies; header clean-up; null-body statuses; unreplayable/malformed entries skipped), `takeReplay` (in order, then the last repeats, per key), `decideMiss`/`isLiveHost` (replay-only → miss; otherwise live only for listed hosts), `harOrigins` (unique http(s) origins, sorted), `MISS_BODY`.
+- **routing.ts:** `routeRequest(req, runtimeOrigin, hasSession)` → `runtime-asset | runtime-html | session-js | seed-file | app (+ fallbackKey) | network | har | not-found`; `appCacheKey` / `seedFileCacheKey` for the writer side, so written and looked-up keys always agree (spaces, Unicode).
+- **session-map.ts:** `resolveSession` (navigation `__s` → `resultingClientId`; subresource → `clientId`; only known sessions; returns a new map + `changed` flag to persist), `pruneSessionMap`, `parseSessionMap`/`serializeSessionMap` (malformed → empty), `expiredSessions` (> 2 h) for M1.3's cleanup.
+- **csp.ts:** `buildCsp(harOrigins, liveHosts)` = the spec policy with `connect-src 'self' <harOrigins> <liveHosts>`, de-duplicated; `isSource` drops anything that isn't a host source.
+
+**Tests performed:** `pnpm lint`, `pnpm typecheck`, `pnpm test --force`, `pnpm build`, `prettier --check .`; runtime tests also on Node 20.20.2.
+
+**Test results:** runtime 98/98 (Node 22 and 20); core 101, schema 125, devices 36; lint, typecheck, build, format ✔.
+
+| Area          | Covered                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Routing table | each runtime file and prefix (with/without session), session.js, seed files, app subresource (404 on miss), app navigation and `Accept: text/html` fallback, cross-origin image/font/style → network, other cross-origin (GET fetch, script, POST image, PUT) → HAR; no session: navigation → runtime.html, everything else 404; same-origin outside the table → 404; dot segments can't escape `/app/`; written cache keys = looked-up keys |
+| HAR           | param sorting, default + custom ignoreParams, encoding/port equivalence, body hash only for POST/PUT/PATCH, empty-body digest, ordered replay then last repeats, per-key counters, POST matched by body, headers kept/dropped, base64 bodies, null-body statuses, skipped entries, malformed HAR                                                                                                                                             |
+| Miss policy   | 503 body, replay-only always misses, replay-then-live / live only for listed hosts, host / host:port / origin / case matching, no suffix confusion (`evilapi.test`)                                                                                                                                                                                                                                                                          |
+| Session map   | navigation mapping, subresource lookup, two sessions side by side, no-op re-mapping, missing/forged `__s`, missing `resultingClientId`, deleted session, immutability, JSON round trip, malformed input, pruning, 2 h expiry boundary                                                                                                                                                                                                        |
+| CSP           | exact spec string, HAR origins + live hosts in `connect-src` (C1), de-duplication, injection attempts dropped, no `'unsafe-eval'`                                                                                                                                                                                                                                                                                                            |
+
+**Remaining issues:** M1.2-a…d decided (see DECISIONS.md). Applied with the approval: `live` now ignores the HAR (`planRequest`, `usesHar` replace `decideMiss`), and `connectSources` narrows the CSP per policy; runtime tests 102/102. The `network.miss` message to the client (C11) and the actual `Response` construction are worker glue for M1.3.
+
+**Approval:** ☑ approved 2026-11-20 with decisions a–d.
+
+---
+
 ## M1.1 follow-ups: config unknown keys, zip-bomb limits (2026-11-20)
 
 **Status:** ☑ done, tests pass. Requested with the M1.1 approval; committed before starting M1.2.

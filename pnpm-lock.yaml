@@ -77,7 +77,11 @@ importers:
 
   packages/react: {}
 
-  packages/runtime: {}
+  packages/runtime:
+    dependencies:
+      '@tapframe/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/schema:
     dependencies:

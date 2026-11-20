@@ -661,14 +661,17 @@ The iframe needs `allow-same-origin` so the service worker and Cache Storage wor
 
 **HTML response headers** set by the worker:
 
-`Content-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https:; img-src * data: blob:; font-src * data:; connect-src 'self' <harOrigins> <liveHosts>; frame-src 'none'; worker-src 'self' blob:`. `<harOrigins>` is every origin found in the session's HAR; the worker builds the list. Browsers check CSP before a request reaches the worker, so a recorded origin must be allowed here or it can never be replayed. Add `'unsafe-eval'` only if Spike 1 or 2 shows a framework needs it.
+`Content-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https:; img-src * data: blob:; font-src * data:; connect-src 'self' <harOrigins> <liveHosts>; frame-src 'none'; worker-src 'self' blob:`. `<harOrigins>` is every origin found in the session's HAR; the worker builds the list. Only origins the policy can reach are listed: `replay-only` → HAR origins only, `live` → `liveHosts` only, `replay-then-live` → both. Browsers check CSP before a request reaches the worker, so a recorded origin must be allowed here or it can never be replayed. Add `'unsafe-eval'` only if Spike 1 or 2 shows a framework needs it.
 
 **HAR replay**
 
 - Key = method + URL with query params sorted and params in `seed.ignoreParams` removed (default: `_`, `t`, `timestamp`, `cacheBust`), plus sha256 of the body for POST, PUT and PATCH.
 - Hit → `new Response(body, { status, headers })` from the recorded entry; repeated identical requests replay in order, then the last one repeats.
 - Miss with policy `replay-only` → `503` with JSON `{ "error": "tapframe: response not recorded" }`, and a `network.miss` message to the requesting client via `Client.postMessage` (see Bridge messages, Worker → client).
-- Miss with `replay-then-live` or `live` and the host in `liveHosts` → `fetch(request)`; host not listed → 503 as above.
+- Miss with `replay-then-live` and the host in `liveHosts` → `fetch(request)`; host not listed → 503 as above.
+- Policy `live` ignores the HAR completely: requests to hosts in `liveHosts` always go to the network (fresh responses); any other host → 503 as above.
+- `liveHosts` entries are a host (`api.example.com`), a host and port (`localhost:8080`) or an origin (`https://api.example.com`). Wildcard entries never match.
+- Live requests are sent with `credentials: 'omit'` and `referrerPolicy: 'no-referrer'`, so the visitor's own cookies for that API are never used by a demo.
 
 ### Client script (client.js)
 
