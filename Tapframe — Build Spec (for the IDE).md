@@ -179,6 +179,8 @@ Rules: max file size 50 MB (CLI warns over 10 MB); no symlinks; no paths contain
 
 `hashes.json` shape: `{ "<zip path>": "<lowercase hex sha256>" }` with one entry for every file in the zip except `hashes.json` itself, including `manifest.json` (zod: `Hashes`). Every file must have a hash and every hash must have a file. The 50 MB limit applies to the whole `.tapframe` file.
 
+Zip-bomb limits, checked by readers (`@tapframe/core/zip`, used by the CLI and bundled into the runtime) first against the sizes declared in the zip central directory, before decompressing anything, and again against the actual bytes while decompressing: at most 20,000 entries, at most 100 MB uncompressed per entry, at most 200 MB uncompressed in total. An entry whose actual size differs from its declared size, or any limit violation, is an `integrity` error. Only stored and DEFLATE entries are accepted; no ZIP64 or encryption (`unsupported-format`).
+
 `seed/storage.json` shape: `{ "localStorage": {}, "storage": {}, "secureStorage": {} }`, each an optional string → string map. `localStorage` seeds the client script's in-memory `localStorage`; `storage` seeds the `storage` shim; `secureStorage` seeds the `secure-storage` shim.
 
 Look fonts (Roboto for the Android look, Inter for the iOS look) are not in the file; they ship with the runtime at `/__tapframe/fonts/`.

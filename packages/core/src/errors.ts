@@ -24,3 +24,21 @@ export class CoreError extends Error {
     super(message);
   }
 }
+
+/** A file that isn't a valid .tapframe zip. */
+export function unsupportedFormat(reason: string): CoreError {
+  return new CoreError(
+    'unsupported-format',
+    `This isn't a valid .tapframe file: ${reason}`,
+    'Build it again with tapframe build.',
+  );
+}
+
+/** A file whose contents don't match what it declares (hashes, sizes, limits). */
+export function integrityError(reason: string): CoreError {
+  return new CoreError(
+    'integrity',
+    `The .tapframe file is damaged or was changed after it was built: ${reason}`,
+    'Build it again with tapframe build.',
+  );
+}

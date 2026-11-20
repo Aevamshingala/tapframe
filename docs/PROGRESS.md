@@ -6,6 +6,31 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M1.1 follow-ups: config unknown keys, zip-bomb limits (2026-11-20)
+
+**Status:** ☑ done, tests pass. Requested with the M1.1 approval; committed before starting M1.2.
+
+**Requirement:** (1) Unknown config keys reported as warnings with a "did you mean" suggestion, including nested objects; no schema change. (2) Zip-bomb protection in core as a pure, reusable check for the runtime: ≤ 20,000 entries, ≤ 100 MB per entry, ≤ 200 MB total, checked on declared sizes before decompressing and on actual bytes while decompressing; declared ≠ actual → `integrity`. Also M1.1-d: the defaults notice line.
+
+**Files affected:** `packages/core/src/zip.ts` (new) + `zip.test.ts`, `errors.ts` (shared `integrityError` / `unsupportedFormat`), `pack.ts` (`unpack` uses `readZip`), `config.ts` + test, `index.ts`, `package.json` (`./zip` export, second tsup entry, `zod@4.6.7`), spec File layout, DECISIONS, ROADMAP (M1.3, M1.7).
+
+**Changes made:**
+
+- `readZipDirectory(data, limits?)`: parses the end-of-central-directory record and the central directory and checks count, per-entry and total declared sizes without decompressing. Rejects encryption, methods other than stored/DEFLATE, and ZIP64 size markers.
+- `readZip(data, limits?)`: per entry, the stored size must equal the declared size; DEFLATE goes through fflate's streaming `Inflate` in 64 KB chunks into a buffer of the declared size and throws at the first byte past it, so a lying header can't allocate more than the checked limit. Fewer bytes than declared → `integrity`; a damaged stream → `integrity`.
+- `@tapframe/core/zip` is a separate entry: `zip.ts` imports only fflate and `errors.ts` (which imports nothing); the built `dist/zip.js` and its chunk contain no `node:` imports.
+- `parseConfig` now returns `{ config, warnings }`; `loadConfig` adds `warnings`. Known keys are read from the zod `Config` shape (unwrapping optional/default/prefault, recursing into `shims` record values; free-form `options` maps are skipped). Suggestion = closest known key within 2 edits (adjacent swap counts as 1, case-insensitive). `CONFIG_DEFAULTS_NOTICE` holds the exact M1.1-d line for the CLI (M1.7) to print.
+
+**Tests performed:** `pnpm lint`, `pnpm typecheck`, `pnpm test --force`, `pnpm build`, `prettier --check .`; core tests on Node 20.20.2.
+
+**Test results:** core 101/101 (Node 22 and 20), schema 125/125, devices 36/36; lint, typecheck, build, format ✔. New tests: 20,001 entries; entry declared > 100 MB; three entries declared 70 MB each (> 200 MB total); ZIP64 marker; header declaring fewer bytes (passes the declared check, caught while decompressing) and more bytes; lying stored entry; actual-byte limits with small custom limits; damaged DEFLATE stream; not a zip / empty / encrypted → `unsupported-format`; `unpack` of a real .tapframe with a lying header → `integrity`; import purity of the zip module. Config: no warnings for a full valid config; typo at top level with suggestion while the rest still parses; typos in `seed`, `session`, `statusBar`, `flutter`, a `shims` entry, and a case difference; no suggestion when nothing is close; shim `options` not checked; warnings returned by `loadConfig`; notice text.
+
+**Remaining issues:** none. The CLI printing of the notice and warnings is in M1.7's acceptance; the runtime's use of `@tapframe/core/zip` is in M1.3's.
+
+**Approval:** covered by the M1.1 approval (requested fixes).
+
+---
+
 ## M1.1: `@tapframe/core` (2026-11-20)
 
 **Status:** ☑ done, approved 2026-11-20.

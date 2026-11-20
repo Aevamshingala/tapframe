@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { Hashes, Manifest, type ManifestInput } from '@tapframe/schema';
-import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import { CoreError } from './errors.js';
+import { strFromU8, strToU8, zipSync, type Zippable } from 'fflate';
+import { CoreError, integrityError, unsupportedFormat } from './errors.js';
+import { readZip } from './zip.js';
 import { assertSafePath } from './paths.js';
 
 export const MANIFEST_PATH = 'manifest.json';
@@ -107,33 +108,29 @@ export function unpack(data: Uint8Array): UnpackResult {
     );
   }
   if (firstEntryName(data) !== MANIFEST_PATH) {
-    throw unsupported(`${MANIFEST_PATH} isn't the first entry.`);
+    throw unsupportedFormat(`${MANIFEST_PATH} isn't the first entry.`);
   }
 
-  let entries: Record<string, Uint8Array>;
-  try {
-    entries = unzipSync(data);
-  } catch (error) {
-    throw unsupported(`it isn't a valid zip (${(error as Error).message}).`);
-  }
+  // Limits are checked on declared sizes before decompressing, then on actual bytes.
+  const entries = readZip(data);
 
   const files = new Map<string, Uint8Array>();
   let manifestBytes: Uint8Array | undefined;
   let hashesBytes: Uint8Array | undefined;
-  for (const [path, bytes] of Object.entries(entries)) {
+  for (const { name: path, data: bytes } of entries) {
     if (path.endsWith('/')) continue; // directory entry
     assertSafePath(path);
     if (path === MANIFEST_PATH) manifestBytes = bytes;
     else if (path === HASHES_PATH) hashesBytes = bytes;
     else files.set(path, bytes);
   }
-  if (!manifestBytes) throw unsupported(`${MANIFEST_PATH} is missing.`);
-  if (!hashesBytes) throw unsupported(`${HASHES_PATH} is missing.`);
-  if (!files.has(ENTRY_PATH)) throw unsupported(`${ENTRY_PATH} is missing.`);
+  if (!manifestBytes) throw unsupportedFormat(`${MANIFEST_PATH} is missing.`);
+  if (!hashesBytes) throw unsupportedFormat(`${HASHES_PATH} is missing.`);
+  if (!files.has(ENTRY_PATH)) throw unsupportedFormat(`${ENTRY_PATH} is missing.`);
 
   const parsed = Manifest.safeParse(parseJson(manifestBytes, MANIFEST_PATH));
   if (!parsed.success) {
-    throw unsupported(
+    throw unsupportedFormat(
       `${MANIFEST_PATH} doesn't match format 1 (${parsed.error.issues.map((i) => i.path.join('.') || '(root)').join(', ')}).`,
     );
   }
@@ -142,11 +139,12 @@ export function unpack(data: Uint8Array): UnpackResult {
   const all = new Map(files).set(MANIFEST_PATH, manifestBytes);
   for (const [path, bytes] of all) {
     const expected = hashes[path];
-    if (expected === undefined) throw integrity(`${path} has no hash in ${HASHES_PATH}.`);
-    if (expected !== sha256Hex(bytes)) throw integrity(`${path} doesn't match its hash.`);
+    if (expected === undefined) throw integrityError(`${path} has no hash in ${HASHES_PATH}.`);
+    if (expected !== sha256Hex(bytes)) throw integrityError(`${path} doesn't match its hash.`);
   }
   for (const path of Object.keys(hashes)) {
-    if (!all.has(path)) throw integrity(`${HASHES_PATH} lists ${path}, which isn't in the file.`);
+    if (!all.has(path))
+      throw integrityError(`${HASHES_PATH} lists ${path}, which isn't in the file.`);
   }
 
   return { manifest: parsed.data, files, hashes };
@@ -166,30 +164,14 @@ function parseJson(bytes: Uint8Array, path: string): unknown {
   try {
     return JSON.parse(strFromU8(bytes));
   } catch {
-    throw unsupported(`${path} isn't valid JSON.`);
+    throw unsupportedFormat(`${path} isn't valid JSON.`);
   }
 }
 
 function parseHashes(value: unknown): Hashes {
   const parsed = Hashes.safeParse(value);
-  if (!parsed.success) throw unsupported(`${HASHES_PATH} must map each path to a sha256.`);
+  if (!parsed.success) throw unsupportedFormat(`${HASHES_PATH} must map each path to a sha256.`);
   return parsed.data;
-}
-
-function unsupported(reason: string): CoreError {
-  return new CoreError(
-    'unsupported-format',
-    `This isn't a valid .tapframe file: ${reason}`,
-    'Build it again with tapframe build.',
-  );
-}
-
-function integrity(reason: string): CoreError {
-  return new CoreError(
-    'integrity',
-    `The .tapframe file is damaged or was changed after it was built: ${reason}`,
-    'Build it again with tapframe build.',
-  );
 }
 
 function formatMB(bytes: number): string {
