@@ -177,6 +177,8 @@ hashes.json            required; sha256 of every other file
 
 Rules: max file size 50 MB (CLI warns over 10 MB); no symlinks; no paths containing `..`; `manifest.json` must be the first zip entry so the runtime can read it before unzipping the rest.
 
+`hashes.json` shape: `{ "<zip path>": "<lowercase hex sha256>" }` with one entry for every file in the zip except `hashes.json` itself, including `manifest.json` (zod: `Hashes`). Every file must have a hash and every hash must have a file. The 50 MB limit applies to the whole `.tapframe` file.
+
 `seed/storage.json` shape: `{ "localStorage": {}, "storage": {}, "secureStorage": {} }`, each an optional string → string map. `localStorage` seeds the client script's in-memory `localStorage`; `storage` seeds the `storage` shim; `secureStorage` seeds the `secure-storage` shim.
 
 Look fonts (Roboto for the Android look, Inter for the iOS look) are not in the file; they ship with the runtime at `/__tapframe/fonts/`.

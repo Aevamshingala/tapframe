@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { minimalManifest } from './fixtures.test-helpers.js';
-import { Manifest, SeedStorage } from './manifest.js';
+import { Hashes, Manifest, SeedStorage } from './manifest.js';
 
 describe('Manifest', () => {
   it('accepts a minimal manifest and applies every default, including nested ones', () => {
@@ -115,5 +115,25 @@ describe('SeedStorage', () => {
 
   it('rejects non-string values', () => {
     expect(SeedStorage.safeParse({ storage: { count: 3 } }).success).toBe(false);
+  });
+});
+
+describe('Hashes', () => {
+  const hex = 'a'.repeat(64);
+
+  it('accepts path → lowercase hex sha256', () => {
+    expect(Hashes.parse({ 'manifest.json': hex, 'app/index.html': hex })).toBeTruthy();
+    expect(Hashes.parse({})).toEqual({});
+  });
+
+  it.each([['A'.repeat(64)], ['a'.repeat(63)], ['g'.repeat(64)], [42]])(
+    'rejects the hash %j',
+    (hash) => {
+      expect(Hashes.safeParse({ 'app/index.html': hash }).success).toBe(false);
+    },
+  );
+
+  it('rejects a non-object', () => {
+    expect(Hashes.safeParse([hex]).success).toBe(false);
   });
 });

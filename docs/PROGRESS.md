@@ -6,6 +6,57 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M1.1: `@tapframe/core` (2026-11-20)
+
+**Status:** ☑ done, approved 2026-11-20.
+
+**Requirement:** Spec › File layout, Build pipeline steps 1, 3, 6 and 8, Unit tests › `core`. ROADMAP acceptance: byte-identical round trip; `manifest.json` is entry 0; `..`, absolute paths and symlinks rejected; > 50 MB rejected, > 10 MB warns; `injectClient` puts the two scripts first, in order, and is idempotent; the workspace copy honours the exclude list and never writes outside `.tapframe/`.
+
+**Plan:** node-only library with small modules: errors, path safety, folder reader, pack/unpack, config loader, workspace helper, client injection. fflate for zip (spec tooling row), `node:crypto` for sha256, `@tapframe/schema` for `Manifest`, `Config` and the new `Hashes`. The runtime does its own browser-side unpack in M1.3.
+
+**Files affected:**
+
+- `packages/core/package.json`: build script, exports, deps `@tapframe/schema` and `fflate@0.8.3`
+- `packages/core/src/`: `errors.ts`, `paths.ts`, `files.ts`, `pack.ts`, `config.ts`, `workspace.ts`, `inject.ts`, `index.ts`, `test-helpers.ts`, plus 5 test files
+- `packages/schema/src/manifest.ts` (+ test): `Hashes` schema
+- Spec › File layout: `hashes.json` shape and the 50 MB scope (marked "to confirm")
+- `pnpm-lock.yaml`
+
+**Changes made:**
+
+- `pack({ manifest, files })`: validates the manifest (applies defaults), checks every path, requires `app/index.html`, refuses `manifest.json`/`hashes.json` as inputs. Zip order: `manifest.json`, files sorted, `hashes.json`. Entry times come from `manifest.createdAt`, so builds are reproducible. Throws `too-large` over 50 MB and returns a warning over 10 MB.
+- `unpack(data)`: size check, first local header must be `manifest.json`, path safety, manifest format 1, `hashes.json` via `Hashes`, then every file hashed both ways (missing hash, extra hash, mismatch → `integrity`; malformed → `unsupported-format`, the same codes as the runtime).
+- `readDirFiles(dir, prefix)`: sorted POSIX paths; symlinks and junctions → `symlink`.
+- `assertSafePath`: rejects empty, `..`, `.`, empty segments, leading `/`, drive letters, backslashes, NUL.
+- `loadConfig(projectDir)` / `parseConfig(text)`: tolerates a BOM; invalid JSON or fields → `invalid-config` with one `details` line per field path (e.g. `seed.liveHosts[0]: …`) and a fix.
+- `createWorkspace({ projectDir, buildId, linkNodeModules })`: validates the build id, refuses an existing folder, copies top-level entries except the exclude list (copying the root at once fails because the workspace is inside it), links `node_modules` (junction on Windows). `removeWorkspace` deletes only `<project>/.tapframe/build-*` and unlinks the junction first.
+- `injectClient(webDir)` / `injectClientHtml(html)`: inserts the two tags right after `<head>` (after `<meta charset>` when that comes first), falls back to after `<html>`/doctype; strips existing copies first, so it's idempotent.
+- `CoreError { code, message, fix, details }` for the CLI to map to exit codes.
+
+**Tests performed:** `pnpm lint`, `pnpm typecheck`, `pnpm test --force` (twice), `pnpm build`, `prettier --check .`; core tests also run on Node 20.20.2.
+
+**Test results:**
+
+| Suite                          | Result                              |
+| ------------------------------ | ----------------------------------- |
+| core                           | 75/75 (Node 22.18 and Node 20.20.2) |
+| schema                         | 125/125 (+6 for `Hashes`)           |
+| devices                        | 36/36                               |
+| lint, typecheck, build, format | ✔                                   |
+
+Coverage of the acceptance list: round trip byte-identical and deterministic re-pack; entry order; hashes cover every entry, including `manifest.json`; tampered file, tampered manifest, extra file, orphan hash → `integrity`; wrong first entry, not a zip, format 2, missing entry/hashes, bad `hashes.json` → `unsupported-format`; 12 unsafe path forms; symlink/junction rejected; 10 MB warning and 50 MB rejection (pack and unpack); workspace excludes, nested `src/build` kept, real project unchanged after a write in the workspace, junction removed without touching the real `node_modules`, 5 unsafe build ids, 5 refused delete targets; `injectClient` order, charset placement, no `<head>`, `<header>` not mistaken for `<head>`, idempotent, misplaced copy moved.
+
+**Remaining issues:**
+
+- M1.1-a…d approved as implemented (d adds a one-line notice; see the follow-up entry).
+- Unknown config keys (e.g. a typo `devcie`) are silently dropped because the spec's `Config` is a plain `z.object`. Making it strict would be a contract change; not done.
+- `unpack` doesn't cap total uncompressed size (zip bomb). It runs only on files the CLI built itself; the runtime unpack (M1.3) is where untrusted files arrive.
+- A flaky timeout in the 50 MB test under parallel Turbo load was fixed with a 30 s test timeout.
+
+**Approval:** ☑ approved 2026-11-20. Follow-ups requested: unknown-key warnings and zip-bomb limits (next entry).
+
+---
+
 ## Milestone 0 acceptance (2026-11-20)
 
 Spec: "CI is green, the schema tests pass, and the spike results are written down."
@@ -42,7 +93,7 @@ Spec: "CI is green, the schema tests pass, and the spike results are written dow
 - First-load time: measure properly in M1 with the real runtime (cold WebKit loads hit 7.6 s once).
 - M1.1 must include a unit test that workspace cleanup removes the junction without following it.
 
-**Approval:** pending
+**Approval:** ☑ accepted with Milestone 0 (2026-11-20)
 
 ---
 
@@ -66,7 +117,7 @@ Spec: "CI is green, the schema tests pass, and the spike results are written dow
 - Untested: real Safari macOS/iOS (D9), desktop Firefox outside Playwright, real private-mode windows, HTTPS domains (Phase 2).
 - Playwright for E2E: version 1.65.1 used here; it will be pinned in the workspace in M1.13.
 
-**Approval:** pending
+**Approval:** ☑ accepted with Milestone 0 (2026-11-20)
 
 ---
 
@@ -80,7 +131,7 @@ Spec: "CI is green, the schema tests pass, and the spike results are written dow
 **Tests performed:** the same steps run locally in the same order.
 **Test results:** install ✔, lint 11/11 ✔, typecheck 12/12 ✔, test 12/12 ✔, build 2/2 ✔. The format check first failed on 5 new unformatted files (so it works); ✔ after `pnpm format`.
 **Remaining issues:** no GitHub remote yet; local machine runs Node 22, so Node 20 is only exercised once CI runs.
-**Approval:** pending
+**Approval:** ☑ accepted with Milestone 0 (2026-11-20)
 
 ---
 
@@ -94,7 +145,7 @@ Spec: "CI is green, the schema tests pass, and the spike results are written dow
 **Tests performed:** loaded in Chromium via Playwright, with a screenshot.
 **Test results:** notice visible ✔; `src` set from the query ✔; `runtime-origin` = `http://localhost:4281` ✔.
 **Remaining issues:** none. The `__testSessionMs` and two-player setup arrive with the M1 E2E work.
-**Approval:** pending
+**Approval:** ☑ accepted with Milestone 0 (2026-11-20)
 
 ---
 
@@ -117,7 +168,7 @@ Spec: "CI is green, the schema tests pass, and the spike results are written dow
 - Screenshot reviewed: generic shapes, distinct colours, CSS override works.
 
 **Remaining issues:** none.
-**Approval:** pending
+**Approval:** ☑ accepted with Milestone 0 (2026-11-20)
 
 ---
 
@@ -168,7 +219,7 @@ Spec: "CI is green, the schema tests pass, and the spike results are written dow
 
 **Remaining issues:** confirm the two spec clarifications above.
 
-**Approval:** pending
+**Approval:** ☑ accepted with Milestone 0 (2026-11-20)
 
 ---
 

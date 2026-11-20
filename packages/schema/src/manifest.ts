@@ -69,3 +69,7 @@ export const SeedStorage = z.object({
   secureStorage: z.record(z.string(), z.string()).optional(),
 });
 export type SeedStorage = z.infer<typeof SeedStorage>;
+
+// hashes.json: zip path → lowercase hex sha256, for every entry except hashes.json itself.
+export const Hashes = z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/));
+export type Hashes = z.infer<typeof Hashes>;
