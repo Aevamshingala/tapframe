@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tapframe Playground</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 24px 16px;
+        background: #f4f4f5;
+        color: #18181b;
+      }
+      main {
+        max-width: 960px;
+        margin: 0 auto;
+      }
+      #notice {
+        display: none;
+        padding: 12px 16px;
+        border-radius: 8px;
+        background: #fef3c7;
+        border: 1px solid #f59e0b;
+      }
+      tap-frame {
+        margin-top: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Tapframe Playground</h1>
+      <p id="notice" role="status">
+        The player isn't built yet. Run <code>pnpm --filter @tapframe/player build</code>, then open
+        this page with <code>tapframe preview</code>.
+      </p>
+      <tap-frame id="player" runtime-origin="http://localhost:4281"></tap-frame>
+    </main>
+    <script>
+      // ?src=<url> picks the demo file; defaults to demo.tapframe next to this page.
+      document
+        .getElementById('player')
+        .setAttribute('src', new URLSearchParams(location.search).get('src') || 'demo.tapframe');
+
+      function showNotice() {
+        document.getElementById('notice').style.display = 'block';
+      }
+    </script>
+    <!-- Served next to this page by `tapframe preview` (from packages/player/dist/player.js). -->
+    <script src="./player.js" onerror="showNotice()"></script>
+    <script>
+      if (!customElements.get('tap-frame')) showNotice();
+    </script>
+  </body>
+</html>

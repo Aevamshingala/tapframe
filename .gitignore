@@ -1,0 +1,19 @@
+node_modules/
+dist/
+coverage/
+.turbo/
+*.tsbuildinfo
+*.log
+
+# Tapframe build workspaces and outputs (fixtures, spikes)
+.tapframe/
+*.tapframe
+*.tapframe.zip
+
+# Playwright
+test-results/
+playwright-report/
+
+.env
+.env.*
+.DS_Store

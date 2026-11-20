@@ -1,0 +1,15 @@
+{
+  "name": "@tapframe/shims-react-native",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Web stand-ins for React Native native modules, one entry per shimmed module.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "lint": "eslint ."
+  }
+}

@@ -1,0 +1,1227 @@
+# Tapframe — Build Spec (for the IDE)
+
+Nov 20, 2026 · @Team Vq
+
+## Purpose, scope and rules
+
+This spec is the single source of truth for building Tapframe. Give it to the coding assistant at the start of every session. Build exactly what is here, in the milestone order of the Milestones section, and nothing else.
+
+**Goal.** A developer runs one command on their Expo or Flutter project and gets one `.tapframe` file. Any website shows that app live inside a phone frame with one `<script>` tag and one `<tap-frame>` tag. Everything runs in the visitor's browser; there are no app servers.
+
+**Two phases.** Phase 1 builds the heart of the product and proves it works end to end on a developer's own machine. Nothing is deployed, published or sold in Phase 1. Phase 2 turns it into a business and starts only after Phase 1's final acceptance check passes.
+
+**Phase 1: Core (build now)**
+
+- `tapframe` CLI: `init`, `doctor`, `build`, `preview`, `record`
+- Adapters: Expo / React Native (Milestone 1), Flutter (Milestone 2)
+- Shims for every native feature in the Shims section
+- `.tapframe` file format v1
+- Runtime: `runtime.html`, service worker and client script, served locally by `tapframe preview` (or any static server on a second origin)
+- Player web component with phone frames, touch input and controls
+- React wrapper
+- Fixture apps, unit tests and end-to-end tests
+- Used inside the monorepo and linked locally; nothing published
+
+**Phase 2: Business (do not build until told to)**
+
+- Publishing to npm, pub.dev, Homebrew and Scoop; standalone CLI binaries
+- Deploying the runtime to `run.tapframe.dev` and the player to `cdn.tapframe.dev`
+- Hosted product: dashboard, API, `tapframe publish` and `tapframe login`, hosted demo ids, allowed domains, analytics, billing, branding badge
+- WordPress plugin, landing page, launch
+
+Phase 2 sections stay in this spec for reference so Phase 1 code doesn't block them, but no Phase 2 code is written in Phase 1.
+
+**Out of scope entirely: never build these unless the spec is changed**
+
+- Streaming, cloud phones, emulators, redroid, WebRTC, Mac hosts
+- Support for native Android XML-view apps or Swift / UIKit apps
+- Converting `.apk` or `.ipa` files
+- Server-side rendering of apps; any server that runs app code
+- Platform.OS patching in React Native (parked)
+- Compose Multiplatform and Unity adapters (after Phase 2)
+
+**Rules for the AI assistant**
+
+1. Work one milestone at a time. Don't start a task until the previous task's acceptance check passes.
+2. If something isn't in this spec, stop and ask. Don't invent features, settings or packages.
+3. Every new dependency needs a reason in the PR description. Prefer zero-dependency code in the player and runtime packages.
+4. Every package has tests. A task is done only when `pnpm test` and `pnpm typecheck` pass.
+5. Never change a shared contract (manifest, bridge messages, file layout) without updating the Shared contracts section and the zod schemas together.
+6. Never touch the developer's real project files. All builds happen in a temporary copy.
+7. Keep the player under 40 KB gzipped and the runtime client under 15 KB gzipped. CI enforces both.
+8. Write user-facing messages (CLI output, errors) in plain English with a fix suggestion.
+9. Use the names in this spec exactly: package names, file names, message types, CSS custom properties.
+
+**Glossary**
+
+| Term | Meaning |
+| --- | --- |
+| Host page | The developer's website page that contains `<tap-frame>` |
+| Player | The `<tap-frame>` web component running in the host page |
+| Runtime origin | Our static site on a separate domain (`run.tapframe.dev`) that runs apps in a sandboxed iframe |
+| App frame | The iframe document where the compiled app runs |
+| Client script | Our small script injected into the app frame (bridge, touch emulation, network replay hooks) |
+| Shim | A stand-in for a native module with the same API |
+| Seed | Demo data packed in the file: storage snapshot and recorded network responses |
+| Session | One visitor playing one demo, from load to reset |
+
+## System architecture
+
+The host page only draws the phone and relays messages. All app code runs inside a sandboxed iframe on our runtime origin, served by a service worker from the unpacked file. Build-time pieces (CLI, adapters, shims) produce the file; run-time pieces (player, runtime, client script) play it.
+
+&#91;embedded content: play session · host page, runtime origin, 5 steps\]
+
+| Piece | Runs | Built in |
+| --- | --- | --- |
+| CLI + adapters | Developer's computer, once per build | Phase 1: Milestones 1 and 2 |
+| Shims | Compiled into the app bundle | Phase 1: Milestones 1 and 2 |
+| Player | Host page | Phase 1: Milestone 1 |
+| Runtime (runtime.js, sw.js) | Runtime origin iframe (local preview server in Phase 1) | Phase 1: Milestone 1 |
+| Client script | App frame, before app code | Phase 1: Milestone 1 |
+| Hosted API + dashboard | Vercel + Supabase | Phase 2 |
+
+## Tech stack and repo layout
+
+One pnpm + Turborepo monorepo holds every package. TypeScript strict mode everywhere except the Dart shims.
+
+**Tooling**
+
+| Area | Choice | Notes |
+| --- | --- | --- |
+| Package manager | pnpm 10 workspaces | `pnpm-workspace.yaml` lists `packages/*`, `apps/*`, `fixtures/*`. Root `package.json` pins `"packageManager": "pnpm@10.x"` and lists packages allowed to run install scripts in `pnpm.onlyBuiltDependencies` (esbuild etc.) |
+| Task runner | Turborepo | Pipelines: `build`, `test`, `typecheck`, `lint`, `size` |
+| Language | TypeScript 5.x, `strict: true` | Shared `tsconfig.base.json` |
+| Node | 20 LTS minimum | `engines` field in every package |
+| Bundling libraries | tsup (ESM + CJS) | Player also builds an IIFE for the CDN |
+| Unit tests | Vitest | jsdom for player, node for CLI |
+| E2E tests | Playwright (Chromium, Firefox, WebKit) | Uses `fixtures/` apps |
+| Lint / format | ESLint (flat config) + Prettier | Pre-commit with lint-staged, installed by simple-git-hooks |
+| Schemas | zod 4 | Single source for manifest and bridge types. Objects with defaults use `.prefault({})` so nested defaults apply. Runtime and player may use `zod/mini` if the size budget needs it |
+| Zip | fflate | Same library in CLI and runtime |
+| Process spawning | execa | Runs `npx expo` and `flutter` |
+| CLI framework | citty | Chosen in Milestone 0; don't mix |
+| Terminal output | picocolors + a tiny spinner | No heavy UI libraries |
+| Standalone binaries | `bun build --compile` | macOS arm64/x64, Linux x64/arm64, Windows x64 (Phase 2) |
+| Versioning | Changesets | One changeset per user-visible change |
+| Dashboard (Phase 2) | Next.js App Router on Vercel, Supabase (Auth, Postgres, Storage, Edge Functions) |  |
+| Runtime + CDN hosting | Cloudflare Pages (`run.tapframe.dev`, `cdn.tapframe.dev`) | Static only (Phase 2) |
+
+**Repo layout**
+
+```
+tapframe/
+├── packages/
+│   ├── schema/              # zod schemas + TS types: manifest, bridge messages, devices
+│   ├── core/                # pack/unpack .tapframe, hashing, config loading, temp workspace
+│   ├── cli/                 # `tapframe` command (bin), wires adapters + core
+│   ├── adapter-expo/        # Expo / React Native adapter
+│   ├── adapter-flutter/     # Flutter adapter (TS code that drives the Flutter toolchain)
+│   ├── shims-react-native/  # @tapframe/shims-react-native (one entry per shimmed module)
+│   ├── bridge-client/       # tiny lib shims import to talk to the player
+│   ├── runtime/             # static site: runtime.html, runtime.js, sw.js, client.js
+│   ├── player/              # <tap-frame> web component
+│   ├── devices/             # device presets JSON + SVG frame drawings
+│   └── react/               # @tapframe/react wrapper
+├── dart/
+│   ├── tapframe_shims/      # pub.dev package: shim sources per Flutter plugin
+│   └── tapframe_flutter/    # optional in-app package (Tapframe.isDemo)
+├── apps/
+│   ├── docs/                # docs site (later)
+│   ├── playground/          # local test page for the player
+│   └── dashboard/           # hosted product (Phase 2)
+├── fixtures/
+│   ├── expo-basic/          # Expo app using every shimmed module
+│   ├── flutter-basic/       # Flutter app using every shimmed plugin
+│   └── next-basic/          # Next.js App Router page for @tapframe/react (Milestone 3)
+├── wordpress/tapframe/      # WordPress plugin (Phase 2)
+├── turbo.json
+├── pnpm-workspace.yaml
+└── tsconfig.base.json
+```
+
+**npm names** (confirm each name is free on npm and pub.dev before Phase 2)
+
+| Folder | Published name |
+| --- | --- |
+| `packages/cli` | `tapframe` |
+| `packages/schema` | `@tapframe/schema` |
+| `packages/core` | `@tapframe/core` |
+| `packages/adapter-expo` | `@tapframe/adapter-expo` |
+| `packages/adapter-flutter` | `@tapframe/adapter-flutter` |
+| `packages/shims-react-native` | `@tapframe/shims-react-native` |
+| `packages/bridge-client` | `@tapframe/bridge-client` |
+| `packages/player` | `@tapframe/player` |
+| `packages/react` | `@tapframe/react` |
+| `packages/runtime` | not published; deployed to `run.tapframe.dev` in Phase 2 |
+| `dart/tapframe_shims` | `tapframe_shims` (pub.dev) |
+| `dart/tapframe_flutter` | `tapframe_flutter` (pub.dev) |
+
+## Shared contracts
+
+These contracts live in `packages/schema` as zod schemas, and every other package imports types from there. Change them only together with this section.
+
+### File layout
+
+A `.tapframe` file is a zip (DEFLATE, created with fflate). Paths are POSIX, UTF-8, no leading slash.
+
+```
+manifest.json          required
+app/index.html         required; the compiled web build lives under app/
+app/**                 all build assets, paths relative to app/ (app fonts live here too)
+seed/storage.json      optional; key/value snapshot for storage shims
+seed/network.har       optional; recorded HTTP responses (HAR 1.2)
+seed/files/**          optional; sample photos etc. used by shims
+poster.webp            optional; 412×915-ish still shown before start
+hashes.json            required; sha256 of every other file
+```
+
+Rules: max file size 50 MB (CLI warns over 10 MB); no symlinks; no paths containing `..`; `manifest.json` must be the first zip entry so the runtime can read it before unzipping the rest.
+
+`seed/storage.json` shape: `{ "localStorage": {}, "storage": {}, "secureStorage": {} }`, each an optional string → string map. `localStorage` seeds the client script's in-memory `localStorage`; `storage` seeds the `storage` shim; `secureStorage` seeds the `secure-storage` shim.
+
+Look fonts (Roboto for the Android look, Inter for the iOS look) are not in the file; they ship with the runtime at `/__tapframe/fonts/`.
+
+### manifest.json (format 1)
+
+```ts
+// packages/schema/src/manifest.ts (zod 4)
+export const Manifest = z.object({
+  format: z.literal(1),
+  id: z.string().regex(/^[a-z0-9_.-]+$/i),            // e.g. com.vaqnova.mommycolor
+  name: z.string().min(1).max(60),
+  version: z.string(),                                  // app version, free text
+  buildId: z.string(),                                  // unique per build, e.g. ULID
+  createdAt: z.iso.datetime(),
+  cliVersion: z.string(),
+  framework: z.enum(['expo', 'react-native', 'flutter']),
+  runtime: z.literal('web'),                            // reserved for future values
+  entry: z.literal('app/index.html'),
+  basePath: z.literal('/app/'),                         // the build is compiled for this path
+  device: z.object({
+    preset: z.string(),                                 // key in devices.json
+    orientation: z.enum(['portrait', 'landscape']).default('portrait'),
+  }),
+  platformLook: z.enum(['android', 'ios']),
+  statusBar: z.object({
+    style: z.enum(['dark-content', 'light-content']),
+    background: z.string(),                             // CSS color
+  }),
+  shims: z.record(z.string(), z.object({
+    shim: z.string(),                                   // shim id, e.g. 'camera'
+    mode: z.string().optional(),                        // e.g. 'sample-photo'
+    options: z.record(z.string(), z.unknown()).optional(),
+  })),
+  seed: z.object({
+    storage: z.string().optional(),                     // path in zip
+    network: z.string().optional(),
+    networkPolicy: z.enum(['replay-only', 'replay-then-live', 'live']).default('replay-only'),
+    liveHosts: z.array(z.string()).default([]),         // allowed when policy allows live
+    ignoreParams: z.array(z.string()).default(['_', 't', 'timestamp', 'cacheBust']), // dropped from HAR keys
+  }).prefault({}),
+  session: z.object({
+    maxMinutes: z.number().int().min(1).max(60).default(10),
+  }).prefault({}),                                      // every reload starts a fresh session
+  startPath: z.string().default('/'),                   // route the app opens on
+  exclude: z.array(z.string()).default([]),             // copied from config; matching rule in Client script
+  poster: z.string().optional(),
+});
+```
+
+### Bridge messages
+
+All messages are `postMessage` envelopes. The player only accepts messages whose `event.source` is its own iframe's `contentWindow` and whose `event.origin` is the runtime origin. The runtime and client only accept messages from `window.parent` with the expected `type` prefix.
+
+```ts
+// packages/schema/src/bridge.ts
+export type Envelope<T extends string, P> = {
+  tapframe: 1;
+  type: T;
+  id: string;            // nanoid; replies reuse it
+  replyTo?: string;
+  payload: P;
+};
+```
+
+| Type | Direction | Payload | Reply |
+| --- | --- | --- | --- |
+| `runtime.ready` | runtime → player | `{ runtimeVersion }` | none |
+| `runtime.load` | player → runtime | `{ file: ArrayBuffer, sessionId, device, platformLook, startPath? }` (file transferred). `startPath` overrides the manifest's; `device` and `platformLook` are passed to `session.js` for information only | `runtime.loaded` or `runtime.error` |
+| `runtime.loaded` | runtime → player | `{ manifest }` | none |
+| `runtime.error` | runtime → player | `{ code, message }` | none |
+| `app.started` | client → player | `{ path }` | none |
+| `app.route` | client → player | `{ path }` | none |
+| `system.back` | player → client | `{}` | none |
+| `system.navigate` | player → client | `{ path }` | none |
+| `system.reset` | player → client | `{}` | none; the next `runtime.ready` acknowledges it (see Player `restart()`) |
+| `haptics.impact` | client → player | `{ style: 'light'\|'medium'\|'heavy' }` | none |
+| `haptics.notify` | client → player | `{ type: 'success'\|'warning'\|'error' }` | none |
+| `notification.show` | client → player | `{ title, body, icon? }` | none |
+| `share.open` | client → player | `{ title?, text?, url? }` | `{ action: 'shared'\|'dismissed' }` |
+| `purchase.sheet` | client → player | `{ productId, title, price }` | `{ result: 'purchased'\|'cancelled' }` |
+| `biometric.prompt` | client → player | `{ reason }` | `{ success: boolean }` |
+| `camera.capture` | client → player | `{ source: 'camera'\|'library' }` | `{ ok: true }` (the shim supplies the photo) |
+| `toast.show` | client → player | `{ text }` | none |
+| `location.icon` | client → player | `{ active: boolean }` | none |
+| `analytics.event` | client → player | `{ name, props? }` | none |
+
+A reply envelope has the same `type` as its request, its own `id`, and `replyTo` set to the request's `id`. Messages without `replyTo` are requests or events. Replies are matched to pending requests **only** by `replyTo`, never by `type`; a reply whose `replyTo` matches no pending request is ignored.
+
+Replies time out after 60 s and resolve as dismissed or cancelled: `share.open` → `{ action: 'dismissed' }`, `purchase.sheet` → `{ result: 'cancelled' }`, `biometric.prompt` → `{ success: false }`, `camera.capture` → `{ ok: true }` (its only value).
+
+**New-tab fallback.** When the runtime or app runs as a top-level window (`window.parent === window`), the runtime and client post to `window.opener` instead, and the player accepts messages only when `event.source` is the popup it opened. Subject to Spike 3.
+
+**Worker → client.** Not a bridge message: the service worker talks to the app frame with `Client.postMessage({ tapframe: 1, type: 'network.miss', payload: { url } })`. The client forwards it to the player as `analytics.event` `{ name: 'network.miss', props: { url } }`.
+
+### Device presets
+
+`packages/devices/devices.json`. Sizes are CSS pixels of the visible app area including status bar; verify against real devices in Milestone 1.
+
+| Key | Look | Width | Height | Status bar | Bottom bar | Corner radius |
+| --- | --- | --- | --- | --- | --- | --- |
+| `pixel-8` | android | 412 | 915 | 24 | 16 (gesture, default) | 32 |
+| `galaxy-s24` | android | 360 | 780 | 24 | 16 | 28 |
+| `iphone-16` | ios | 393 | 852 | 54 | 34 | 55 |
+| `iphone-se` | ios | 375 | 667 | 20 | 0 | 0 |
+
+Each preset in `devices.json` also stores its frame geometry: `frameWidth` and `frameHeight` (outer size of the drawn phone in CSS px) and `screenOffset` (`{ x, y }`, top-left of the screen area inside the frame). The player's stage size and scaling use these. Android presets default to gesture navigation.
+
+Frame drawings are generic SVG phone shapes we draw ourselves. Never use Apple, Google or Samsung logos or trademarked artwork.
+
+## CLI package
+
+`packages/cli` exposes the `tapframe` binary. It loads config, picks an adapter, runs it in a temporary workspace and calls `@tapframe/core` to pack the file.
+
+### Commands
+
+| Command | Phase | Behavior | Key flags |
+| --- | --- | --- | --- |
+| `tapframe init` | 1 | Detect framework (ask adapters' `detect()` in order: expo, react-native, flutter). Write `tapframe.config.json` with defaults. Add `.tapframe/` and `dist/*.tapframe` to `.gitignore`. Never overwrite an existing config without `--force` | `--force`, `--device`, `--look` |
+| `tapframe doctor` | 1 | Run the adapter's `scan()`. Print each dependency as works on web, shimmed, or blocking. Exit 1 if any blocking item exists, else 0 | `--json` |
+| `tapframe build` | 1 | Full pipeline below. Prints output path and size | `--out <dir>`, `--device`, `--look`, `--zip-ext`, `--keep-temp`, `--verbose` |
+| `tapframe preview` | 1 | Build (or use `--file`), start a local server on port 4280 serving the playground page, and a second server on port 4281 acting as the runtime origin. Open the browser | `--file <path>`, `--no-open`, `--port` |
+| `tapframe record` | 1 (Milestone 3) | Start the app's normal web dev server with a recording proxy and save responses to `seed/network.har` | `--hosts <list>` |
+| `tapframe serve-runtime` | 1 | Serve only the runtime files on a given port, so a developer can test a demo on their own local site | `--port` (default 4281) |
+| `tapframe publish` | 2: don't build | Upload to the hosted product; print embed code | `--project <slug>` |
+| `tapframe login` | 2: don't build | Browser-based login for publish |  |
+| `tapframe --version`, `--help` | 1 | Standard |  |
+
+### tapframe.config.json
+
+```ts
+export const Config = z.object({
+  $schema: z.string().optional(),
+  name: z.string().optional(),            // defaults to app.json / pubspec name
+  id: z.string().optional(),              // defaults to bundle id / package name
+  device: z.string().default('pixel-8'),
+  look: z.enum(['android', 'ios']).default('android'),
+  startPath: z.string().default('/'),
+  statusBar: z.object({ style: z.enum(['dark-content','light-content']), background: z.string() }).optional(),
+  shims: z.record(z.string(), z.object({ mode: z.string().optional(), options: z.record(z.string(), z.unknown()).optional() })).default({}),
+  seed: z.object({
+    storage: z.string().optional(),       // path to JSON file in the project
+    files: z.string().optional(),         // folder of sample files
+    network: z.string().optional(),       // path to HAR
+    networkPolicy: z.enum(['replay-only','replay-then-live','live']).default('replay-only'),
+    liveHosts: z.array(z.string()).default([]),
+    ignoreParams: z.array(z.string()).default(['_', 't', 'timestamp', 'cacheBust']),
+  }).prefault({}),
+  session: z.object({ maxMinutes: z.number().int().min(1).max(60).default(10) }).prefault({}),
+  exclude: z.array(z.string()).default([]), // routes the player should block; copied to the manifest
+  poster: z.string().optional(),            // project-relative image path; absent → no poster packed
+  flutter: z.object({ wasm: z.boolean().default(false) }).prefault({}),
+});
+```
+
+### Build pipeline (`tapframe build`)
+
+1. Load and validate config. Errors print the field path and a fix.
+2. Detect framework and load the adapter.
+3. Create a temp workspace at `<project>/.tapframe/build-<buildId>/` (inside the project so relative paths and tooling work). Copy the project into it, excluding `node_modules`, `.git`, `build`, `dist`, `.dart_tool`, `ios`, `android`, `.tapframe`. Symlink `node_modules` from the real project (Expo only).
+4. `adapter.scan()` and stop with exit code 3 if any blocking module has no shim.
+5. `adapter.build(ctx)` returns `{ webDir, statusBar? }`.
+6. Run `core.injectClient(webDir)`: add `<script src="/__tapframe/session.js"></script><script src="/__tapframe/client.js"></script>` as the first scripts in `index.html`, in that order. The runtime serves both paths; they're not inside the zip (see Runtime origin).
+7. Copy seed files, and the poster when `config.poster` is set (otherwise no poster is packed and the player shows its generic screen).
+8. Write `manifest.json` (copying `exclude` and `seed.ignoreParams` from the config) and `hashes.json`, then zip with `manifest.json` first.
+9. Write to `dist/<id>-<version>-<shortBuildId>.tapframe` (or `.tapframe.zip` with `--zip-ext`).
+10. Delete the temp workspace unless `--keep-temp`.
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success |
+| 1 | Doctor found blocking items |
+| 2 | Invalid config or arguments |
+| 3 | Unsupported project or module |
+| 4 | Framework toolchain missing (Node, Expo CLI, Flutter SDK) |
+| 5 | Framework build failed (show last 40 lines of its output) |
+| 10 | Unexpected error (print stack only with `--verbose`) |
+
+### Adapter interface
+
+```ts
+export interface Adapter {
+  id: 'expo' | 'react-native' | 'flutter';
+  detect(projectDir: string): Promise<boolean>;
+  checkToolchain(): Promise<{ ok: boolean; message?: string }>;
+  readAppInfo(projectDir: string): Promise<{ name: string; id: string; version: string }>;
+  scan(projectDir: string): Promise<ModuleReport[]>;
+  build(ctx: BuildContext): Promise<BuildOutput>;
+}
+
+export type ModuleReport = {
+  name: string;                 // package name
+  status: 'web' | 'shimmed' | 'blocking' | 'ignored';
+  shim?: string;                // shim id
+  note?: string;
+};
+
+export type BuildContext = {
+  projectDir: string;           // real project (read only)
+  workDir: string;              // temp copy (writable)
+  config: Config;
+  buildId: string;
+  log: Logger;
+};
+
+export type BuildOutput = {
+  webDir: string;               // folder containing index.html built for basePath /app/
+  statusBar?: { style: 'dark-content' | 'light-content'; background: string };
+};
+```
+
+## Expo / React Native adapter
+
+`packages/adapter-expo` builds Expo projects (and bare React Native projects that have `react-native-web` set up) into a single-page web app served from `/app/`, with native modules swapped for shims.
+
+### detect
+
+`package.json` has `expo` in `dependencies` → `expo`. Else `react-native` and `react-native-web` → `react-native`. Else false.
+
+Bare React Native is supported only when the `expo` package is installed, because the build runs `npx expo export`. Without it, exit 3 with: `This React Native project doesn't have the 'expo' package, which Tapframe needs to build for web. Install expo in the project, then run tapframe build again.`
+
+### checkToolchain
+
+- Node: read the `engines.node` range from the project's installed `expo` package (`expo/package.json` resolved from the project) and check `process.version` against it; if the field is missing, require `>=20`. On failure, exit 4 with the required range and a fix (for example `Expo needs Node ^22.13.0; you have 20.11.0. Install a matching Node version and run tapframe build again.`). Expo SDK 58 needs `^22.13`.
+- `npx expo --version` succeeds inside the project (Expo CLI is local to the project).
+- `react-dom`, `react-native-web` and `@expo/metro-runtime` resolve from the project root (`require.resolve('<pkg>/package.json', { paths: [projectDir] })`), not by reading `package.json`; `@expo/metro-runtime` is often installed only as an indirect dependency. If any fails, exit 4 with: `Run: npx expo install react-dom react-native-web @expo/metro-runtime`. Never install into the real project automatically.
+
+### readAppInfo
+
+Run `npx expo config --json --type public` in the project and read `name`, `version`, then `android.package` or `ios.bundleIdentifier` or `slug` for the id.
+
+### scan
+
+For every entry in `dependencies`:
+
+1. In the shim registry (`src/registry.ts`, maps package name → shim id) → `shimmed`.
+2. In the web allowlist (`src/web-allowlist.json`, e.g. `react-native-svg`, `react-native-reanimated`, `react-native-gesture-handler`, `react-native-safe-area-context`, `expo-router`, `expo-font`, `expo-linear-gradient`, `expo-image`, `expo-constants`, `expo-status-bar`, `@react-navigation/*`) → `web`.
+3. Package has `*.web.js`/`*.web.ts` files, or `expo-module.config.json` lists `web` in `platforms` → `web`.
+4. Package has `android/` or `ios/` native folders or an `expo-module.config.json` without `web` → `blocking`, unless config has `shims: { "<pkg>": { "mode": "noop" } }`, then `shimmed` with the generic no-op shim.
+5. Anything else (pure JS) → `web`.
+
+### build
+
+1. **Config override.** In `workDir`:
+   - Only `app.json`: set `expo.experiments.baseUrl = "/app"` and `expo.web.output = "single"`.
+   - `app.config.js` or `app.config.ts`: rename it to `app.config.user.js|ts`, then write a wrapper with the same extension that imports it, calls it with the context if it's a function, and sets the two fields above on the result.
+2. **Metro override.** Rename an existing `metro.config.js` to `metro.config.user.js` (or start from `getDefaultConfig(__dirname)` from `expo/metro-config`). Write a new `metro.config.js` that:
+   - sets `resolver.resolveRequest` so that when `platform === 'web'` and the module name (or its prefix before `/`) is in the shim map, it resolves to the absolute path of the prebuilt shim file inside the CLI's `assets/rn-shims/<shim>.js`. All other requests go to the previous resolver or `context.resolveRequest`.
+   - adds the shims folder to `watchFolders`.
+   - keeps everything else from the user's config.
+3. **Shim map.** Generated JSON written to `.tapframe/shim-map.json`: `{ "expo-haptics": "/abs/path/haptics.js", ... }`, built from `scan()` results plus config.
+4. **Environment.** `EXPO_PUBLIC_TAPFRAME=1`, `CI=1`, `NODE_ENV=production`.
+5. **Export.** `npx expo export --platform web --output-dir .tapframe/out --clear` in `workDir` with execa, streaming output when `--verbose`.
+6. **Verify.** `.tapframe/out/index.html` exists, and its script and link URLs start with `/app/`. Otherwise exit 5 with a hint about `baseUrl`.
+7. **Status bar.** From `androidStatusBar.backgroundColor` and `userInterfaceStyle` in the resolved config, else config defaults (`#ffffff`, `dark-content`).
+8. Return `{ webDir: '.tapframe/out', statusBar }`.
+
+### Prebuilt shims
+
+`packages/shims-react-native` builds each shim into one self-contained ESM file (tsup, `bridge-client` inlined, `react` and `react-native` as externals) copied into the CLI at `assets/rn-shims/`. This avoids any dependency on the user's `node_modules` for our code.
+
+### Known risks (verify in Spike 1)
+
+- Metro and symlinked `node_modules` in the temp workspace.
+- Projects using `expo-router` with `web.output: "static"`: we force `single`; confirm routes still work through the service worker's index fallback.
+- Monorepo projects (hoisted `node_modules`): support in Milestone 3, not 1.
+
+## Flutter adapter
+
+`packages/adapter-flutter` is TypeScript that drives the developer's Flutter SDK. It builds a release web app for `/app/` with shimmed plugins swapped in through `dependency_overrides`.
+
+### detect
+
+`pubspec.yaml` exists and has `flutter: { sdk: flutter }` under `dependencies`.
+
+### checkToolchain
+
+- `flutter --version --machine` returns JSON; require Flutter 3.22 or newer (confirm minimum in Spike 2).
+- If missing, exit 4: `Flutter SDK not found. Install it from flutter.dev and make sure 'flutter' is on your PATH.`
+
+### readAppInfo
+
+`name` and `version` from `pubspec.yaml`. Id from `applicationId` in `android/app/build.gradle(.kts)` if present, else `name`.
+
+### scan
+
+Run `flutter pub get` in a temp copy if `.dart_tool/package_config.json` is missing. Then for every direct dependency:
+
+1. In the shim registry (`src/registry.ts`: package → shim id + supported major versions) and the locked major version in `pubspec.lock` is supported → `shimmed`.
+2. Shim exists but not for that major version → `blocking`, note: `tapframe supports image_picker 1.x; you have 0.8.x`.
+3. Package's own `pubspec.yaml` (path from `package_config.json` `rootUri`) declares `flutter.plugin.platforms.web` → `web`.
+4. Package is a plugin (`flutter.plugin` present) without `web` → `blocking`.
+5. Pure Dart package → `web`.
+
+### build
+
+**Step 1: Shim sources.** For each shimmed plugin, copy `assets/dart-shims/<plugin>/v<major>/` from the CLI into `workDir/.tapframe/shims/<plugin>/`. Each shim folder is a Dart package whose `name:` equals the plugin's name and whose public API matches that major version.
+
+**Step 2: Overrides.** Add to the copy's `pubspec.yaml`:
+
+```yaml
+dependency_overrides:
+  image_picker:
+    path: .tapframe/shims/image_picker
+  shared_preferences:
+    path: .tapframe/shims/shared_preferences
+```
+
+Merge with any existing `dependency_overrides`. An existing override of the same package wins, and that plugin is reported as not shimmed.
+
+**Step 3: Entrypoint.** Generate `lib/tapframe_main.dart`:
+
+```dart
+import 'package:flutter/foundation.dart';
+import 'package:<app_name>/main.dart' as app;
+
+void main() {
+  debugDefaultTargetPlatformOverride = TargetPlatform.android; // or .iOS from config look
+  app.main();
+}
+```
+
+If the app's `main()` takes arguments, call `app.main([])`. Spike 2 confirms the override takes effect in release web builds; if not, drop it and rely on the player's chrome only.
+
+**Step 4: Get packages.** `flutter pub get` in `workDir`.
+
+**Step 5: Build.** `flutter build web --release --base-href /app/ -t lib/tapframe_main.dart --dart-define=TAPFRAME=true --no-web-resources-cdn`. Add `--wasm` only when config `flutter.wasm` is true. Check each flag exists for the detected Flutter version and drop unsupported ones with a warning.
+
+**Step 6: Remove Flutter's service worker.** Delete `flutter_service_worker.js` from `build/web` and remove its registration from `flutter_bootstrap.js` if present. Our runtime service worker serves everything.
+
+**Step 7: Status bar.** From config, else `#ffffff` / `dark-content`.
+
+**Step 8: Return** `{ webDir: 'build/web', statusBar }`.
+
+### How Dart shims reach the player
+
+Shims call the client script through `dart:js_interop`:
+
+```dart
+@JS('__tapframe.send')
+external JSPromise<JSAny?> _send(JSString type, JSAny? payload);
+```
+
+`window.__tapframe.send(type, payload)` is defined by the client script and returns a Promise that resolves with the player's reply.
+
+### tapframe\_flutter (optional in-app package)
+
+```dart
+class Tapframe {
+  static const bool isDemo = bool.fromEnvironment('TAPFRAME');
+}
+```
+
+### Known risks (verify in Spike 2)
+
+- Mouse drag doesn't scroll Flutter lists by default; the client script must convert mouse pointer events to touch-type pointer events.
+- CanvasKit download size; check first-load time against the 3 s goal.
+- Flag differences across Flutter versions (`--no-web-resources-cdn`, service worker behavior).
+
+## Shims
+
+A shim is a drop-in replacement for a native module with the same exported names and types. It never throws, it logs each call once as `[tapframe] <module>.<fn>`, and it reads its options from `window.__tapframe.manifest.shims[<module>]`.
+
+### Shim ids and behavior
+
+| Shim id | Behavior | Bridge message |
+| --- | --- | --- |
+| `camera` | Pick or capture returns a sample photo from `seed/files/` (served at `/__seed/files/<path>`), or the default sample photo shipped with the runtime at `/__tapframe/samples/photo.jpg`; option `webcam: true` uses `getUserMedia` inside the app frame after visitor consent | `camera.capture` (player shows shutter flash) |
+| `haptics` | No-op locally; tells the player | `haptics.impact`, `haptics.notify` |
+| `notifications` | Permissions granted; scheduled notifications fire after their delay with `setTimeout`; fake push token `ExponentPushToken[tapframe]` | `notification.show` |
+| `location` | Permissions granted; returns `options.coords` (default 51.5072, -0.1276); `watchPosition` emits once | `location.icon` |
+| `storage` | In-memory key/value seeded from the `storage` map in `seed/storage.json`; cleared on reset | none |
+| `secure-storage` | Same as `storage`, separate namespace, seeded from the `secureStorage` map | none |
+| `filesystem` | In-memory file tree seeded from `seed/files/`; document dir `/demo/documents/`, cache dir `/demo/cache/` | none |
+| `purchases` | Products from `options.products` (`[{ id, title, price }]`); purchase shows the sheet and resolves per reply; restore returns past demo purchases in this session | `purchase.sheet` |
+| `auth` | Sign-in returns `options.user` (default `{ id: 'demo', name: 'Demo User', email: 'demo@example.com' }`) | none |
+| `share` | Opens the player's share sheet | `share.open` |
+| `media-library` | Save downloads the file in the browser and shows a toast | `toast.show` |
+| `biometrics` | Shows prompt, resolves per reply | `biometric.prompt` |
+| `sensors` | Emits fixed readings at 10 Hz from `options.values` | none |
+| `noop` | Generic: a `Proxy` module where every export is a function. Names ending in `Async` return a resolved Promise (of `undefined`); all others return `undefined`, so used as a component they render nothing | none |
+
+### React Native module map (`adapter-expo/src/registry.ts`)
+
+| Package | Shim id | API to cover in v1 |
+| --- | --- | --- |
+| `expo-camera` | `camera` | `CameraView` (renders sample image filling its box), `useCameraPermissions`, `CameraView.takePictureAsync` via ref |
+| `expo-image-picker` | `camera` | `launchCameraAsync`, `launchImageLibraryAsync`, permission hooks and request functions |
+| `expo-haptics` | `haptics` | `impactAsync`, `notificationAsync`, `selectionAsync`, enums |
+| `expo-notifications` | `notifications` | `scheduleNotificationAsync`, `getPermissionsAsync`, `requestPermissionsAsync`, `getExpoPushTokenAsync`, `setNotificationHandler`, `addNotificationReceivedListener` |
+| `expo-location` | `location` | `requestForegroundPermissionsAsync`, `getCurrentPositionAsync`, `watchPositionAsync`, `getLastKnownPositionAsync` |
+| `@react-native-async-storage/async-storage` | `storage` | Full default export API |
+| `expo-secure-store` | `secure-storage` | `getItemAsync`, `setItemAsync`, `deleteItemAsync` |
+| `expo-file-system` | `filesystem` | `documentDirectory`, `cacheDirectory`, `readAsStringAsync`, `writeAsStringAsync`, `getInfoAsync`, `deleteAsync`, `makeDirectoryAsync`, `readDirectoryAsync` |
+| `react-native-iap` | `purchases` | `initConnection`, `getProducts`, `requestPurchase`, `finishTransaction`, purchase listeners |
+| `react-native-purchases` | `purchases` | `configure`, `getOfferings`, `purchasePackage`, `getCustomerInfo`, `restorePurchases` |
+| `@react-native-google-signin/google-signin` | `auth` | `GoogleSignin.configure`, `signIn`, `signOut`, `getCurrentUser` |
+| `expo-apple-authentication` | `auth` | `signInAsync`, `isAvailableAsync`, `AppleAuthenticationButton` (renders a styled button) |
+| `expo-sharing` | `share` | `isAvailableAsync`, `shareAsync` |
+| `expo-media-library` | `media-library` | `requestPermissionsAsync`, `saveToLibraryAsync`, `createAssetAsync` |
+| `expo-local-authentication` | `biometrics` | `hasHardwareAsync`, `isEnrolledAsync`, `authenticateAsync` |
+| `expo-sensors` | `sensors` | `Accelerometer`, `Gyroscope`, `Magnetometer` listeners and `setUpdateInterval` |
+
+### Flutter plugin map (`adapter-flutter/src/registry.ts`)
+
+| Plugin | Shim id | Major versions | API to cover in v1 |
+| --- | --- | --- | --- |
+| `image_picker` | `camera` | 1.x | `ImagePicker().pickImage`, `pickMultiImage` returning `XFile` |
+| `shared_preferences` | `storage` | 2.x | `SharedPreferences.getInstance` and all getters and setters |
+| `flutter_secure_storage` | `secure-storage` | 9.x | `read`, `write`, `delete`, `readAll`, `deleteAll` |
+| `path_provider` | `filesystem` | 2.x | `getApplicationDocumentsDirectory`, `getTemporaryDirectory`, `getApplicationSupportDirectory` (returns in-memory paths) |
+| `flutter_local_notifications` | `notifications` | 17.x+ | `initialize`, `show`, `zonedSchedule`, permission requests |
+| `geolocator` | `location` | 12.x+ | `checkPermission`, `requestPermission`, `getCurrentPosition`, `getPositionStream` |
+| `in_app_purchase` | `purchases` | 3.x | `isAvailable`, `queryProductDetails`, `buyNonConsumable`, `buyConsumable`, `purchaseStream` |
+| `google_sign_in` | `auth` | 6.x | `signIn`, `signOut`, `currentUser` |
+| `sign_in_with_apple` | `auth` | 6.x | `getAppleIDCredential` |
+| `share_plus` | `share` | 10.x | `Share.share`, `Share.shareXFiles` |
+| `local_auth` | `biometrics` | 2.x | `canCheckBiometrics`, `authenticate` |
+| `sensors_plus` | `sensors` | 6.x | `accelerometerEventStream`, `gyroscopeEventStream` |
+| `vibration` | `haptics` | 2.x | `Vibration.vibrate`, `hasVibrator` |
+
+Confirm current major versions on pub.dev when implementing; the column above is a starting point.
+
+### Handled by the client script, not shims
+
+- `navigator.vibrate` is replaced with a function that sends `haptics.impact`. This covers React Native's `Vibration` (through react-native-web) and Flutter's `HapticFeedback` on web.
+- Network replay is handled by the runtime service worker, so no `fetch` shim is needed.
+
+### Writing a new shim (checklist)
+
+1. Add the shim id to the table above if it's new.
+2. Implement for each framework with the exact public API of the target version.
+3. Add the module to the adapter registry.
+4. Use it in `fixtures/expo-basic` or `fixtures/flutter-basic` with a visible button.
+5. Add an E2E test that taps the button and asserts the bridge message or UI result.
+
+## Runtime origin
+
+`packages/runtime` is a static site: served locally in Phase 1 and deployed to `run.tapframe.dev` in Phase 2. It is the only place apps execute: a sandboxed iframe on our own origin, so an app can never touch the host page. It has four files: `runtime.html`, `runtime.js`, `sw.js` and `client.js`, plus static assets: look fonts under `/__tapframe/fonts/` (Roboto, Inter) and the default sample photo at `/__tapframe/samples/photo.jpg`. The service worker also generates `/__tapframe/session.js` on the fly.
+
+### Why a separate origin
+
+The iframe needs `allow-same-origin` so the service worker and Cache Storage work. That flag is safe only because the iframe's origin is ours, never the host site's. Never serve the runtime from the same origin as a host page; the player refuses if `runtime-origin` equals `location.origin`.
+
+### Hosting
+
+- **Phase 1:** served locally. `tapframe preview` serves it at `http://localhost:4281` while the playground is on `:4280`; `tapframe serve-runtime` serves it alone for testing on your own local site. The player's `runtime-origin` attribute points at it, e.g. `runtime-origin="http://localhost:4281"`.
+- **Phase 2 (don't build yet):** Cloudflare Pages project `tapframe-runtime` at `https://run.tapframe.dev`, which becomes the player's default `runtime-origin`.
+- `_headers` (Phase 2) and the local servers (Phase 1) set the same headers: `runtime.html` gets `Content-Security-Policy: frame-ancestors *` and no `X-Frame-Options`; `sw.js` gets `Cache-Control: no-cache`; everything else is cached by version.
+
+### Session flow
+
+1. The player creates `<iframe src="<runtime-origin>/runtime.html?v=<runtimeVersion>" sandbox="allow-scripts allow-same-origin allow-popups allow-forms">`. Add `allow="camera"` only when the manifest enables the webcam option.
+2. `runtime.js` registers `sw.js` with scope `/` and waits until the page is controlled (`navigator.serviceWorker.controller` set). If it isn't controlled once `navigator.serviceWorker.ready` resolves, it posts `{ type: 'claim' }` to `registration.active`; the worker calls `clients.claim()` and the page waits up to 1.5 s for `controllerchange`. Only if that fails does it reload once. Claiming every client is safe because the runtime origin only ever serves Tapframe sessions. (Spike 3: without the claim step, every repeat visit fails in Firefox.)
+3. If registration fails, post `runtime.error` with code `sw-unavailable`. The player then offers "Open demo in a new tab", which opens `runtime.html` as a top-level window and sends it the file with `postMessage`.
+4. Post `runtime.ready` to the parent.
+5. On `runtime.load`: unzip with fflate, validate `manifest.json` against the bundled schema, check every sha256 in `hashes.json` with `crypto.subtle.digest`. On failure post `runtime.error` (`integrity` or `unsupported-format`).
+6. Send files to the service worker: `{ type: 'session.files', sessionId, manifest, files: { [path]: ArrayBuffer } }` (buffers transferred). The worker writes `app/**` into Cache Storage `tapframe-<sessionId>` under keys `<runtime-origin>/app/<path>`, writes `seed/files/**` into the same cache under `<runtime-origin>/__seed/files/<path>`, stores the parsed HAR and storage seed under `/__seed/<sessionId>/`, and records `{ sessionId, createdAt }` in cache `tapframe-meta`.
+7. Post `runtime.loaded` with the manifest, then `location.replace('/app' + startPath + '?__s=' + sessionId)`.
+8. Cleanup: on every runtime start, delete `tapframe-*` caches older than 2 hours.
+
+### Service worker (sw.js)
+
+**Session mapping.** A navigation request carries `__s`. The worker maps `event.resultingClientId → sessionId` and persists the map in `tapframe-meta` (workers can be stopped at any time). Subresource requests use `event.clientId` to find the session. No session found → navigations get `runtime.html`, other requests 404.
+
+**Routing table**
+
+| Request | Response |
+| --- | --- |
+| `GET /runtime.html`, `/runtime.js`, `/__tapframe/client.js`, `/__tapframe/fonts/*`, `/__tapframe/samples/*` | Network, cached by version |
+| `GET /__tapframe/session.js` | Generated JS: `window.__tapframe_boot = { sessionId, manifest, storage, device, platformLook };` (`device` and `platformLook` from `runtime.load`, informational) |
+| `GET /__seed/files/**` (same origin) | Cache match in `tapframe-<sessionId>`; miss → 404 |
+| `GET /app/**` (same origin) | Cache match in `tapframe-<sessionId>`; miss on a navigation or `Accept: text/html` → `/app/index.html` (SPA fallback); other misses → 404 |
+| Cross-origin `GET` with `destination` image, font or style | Network (remote images and fonts keep working) |
+| Other cross-origin requests | HAR replay (below) |
+
+**HTML response headers** set by the worker:
+
+`Content-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https:; img-src * data: blob:; font-src * data:; connect-src 'self' <harOrigins> <liveHosts>; frame-src 'none'; worker-src 'self' blob:`. `<harOrigins>` is every origin found in the session's HAR; the worker builds the list. Browsers check CSP before a request reaches the worker, so a recorded origin must be allowed here or it can never be replayed. Add `'unsafe-eval'` only if Spike 1 or 2 shows a framework needs it.
+
+**HAR replay**
+
+- Key = method + URL with query params sorted and params in `seed.ignoreParams` removed (default: `_`, `t`, `timestamp`, `cacheBust`), plus sha256 of the body for POST, PUT and PATCH.
+- Hit → `new Response(body, { status, headers })` from the recorded entry; repeated identical requests replay in order, then the last one repeats.
+- Miss with policy `replay-only` → `503` with JSON `{ "error": "tapframe: response not recorded" }`, and a `network.miss` message to the requesting client via `Client.postMessage` (see Bridge messages, Worker → client).
+- Miss with `replay-then-live` or `live` and the host in `liveHosts` → `fetch(request)`; host not listed → 503 as above.
+
+### Client script (client.js)
+
+Injected by the CLI as the first scripts in `app/index.html`, in this order: `<script src="/__tapframe/session.js"></script><script src="/__tapframe/client.js"></script>`. It's a classic script, under 15 KB gzipped, with no dependencies. It must finish before app code runs.
+
+Responsibilities:
+
+1. **Global API.** `window.__tapframe = { isDemo: true, manifest, send(type, payload): Promise<reply>, on(type, fn) }`. `send` posts an envelope to `window.parent` (the player), or to `window.opener` when `window.parent === window` (new-tab fallback), and resolves on the matching reply or after 60 s.
+2. **Storage isolation.** Replace `window.localStorage` and `window.sessionStorage` with in-memory `Storage` implementations (via `Object.defineProperty` on `window`), seeded from `__tapframe_boot.storage.localStorage` if present. This keeps demos on the same runtime origin from seeing each other's data.
+3. **Vibration.** Replace `navigator.vibrate` with a function that sends `haptics.impact` (`medium`) and returns true.
+4. **Routes.** Wrap `history.pushState`, `history.replaceState` and listen to `popstate`. Send `app.route` with the path minus the `/app` prefix. Send `app.started` once on first load.
+5. **Excluded routes.** A path matches an `manifest.exclude` entry when `path === entry` or `path` starts with `entry + '/'` (no wildcards in Phase 1). On a match, call `history.back()` and send `toast.show` with "Not available in this demo".
+6. **Player commands.** `system.back` → `history.back()`. `system.navigate` → `history.pushState` then dispatch `popstate`. `system.reset` → `location.replace('/runtime.html?reset=1')`.
+7. **Touch emulation** (only when `matchMedia('(pointer: fine)')` matches):
+   - Draw a finger dot: a 28 px circle (`rgba(0,0,0,0.22)`, 2 px white border) that follows the mouse, shrinks to 22 px while pressed, and hides when the mouse leaves. Set `cursor: none` on `html`.
+   - React Native apps: drag-to-scroll. On mouse down, find the nearest ancestor that scrolls (overflow auto or scroll, and content larger than its box). After 6 px of movement, scroll it with the pointer, then apply momentum on release (velocity decays by 0.95 per frame). If the pointer moved more than 6 px, cancel the next `click` in the capture phase.
+   - Flutter apps: in the capture phase, stop mouse pointer events and re-dispatch them on the same target as `PointerEvent`s with `pointerType: 'touch'`, `pointerId: 1`, `isPrimary: true` and the same coordinates. Spike 2 confirms Flutter accepts these.
+8. **Phone feel.** CSS: `user-select: none` except in inputs and textareas, `-webkit-tap-highlight-color: transparent`, `overscroll-behavior: none` on `html` and `body`.
+9. **Errors.** `window.onerror` and `unhandledrejection` send `analytics.event` with name `app.error` and a short message. A `network.miss` message from the service worker is forwarded as `analytics.event` `{ name: 'network.miss', props: { url } }`.
+10. **Look fonts.** Inject `@font-face` rules that alias the family names `-apple-system`, `BlinkMacSystemFont`, `Segoe UI`, `Roboto`, `Helvetica Neue`, `Helvetica` and `Arial` to the look font (Roboto for the Android look, Inter for the iOS look), served from `/__tapframe/fonts/`. Never alias `system-ui` or `sans-serif` (Spike 1: browsers don't consistently let generic families be overridden).
+
+## Player package
+
+`packages/player` defines the `<tap-frame>` custom element: no framework, no runtime dependencies, under 40 KB gzipped. It draws the phone, loads the file, hosts the runtime iframe and acts out bridge messages.
+
+### Builds
+
+- ESM for `@tapframe/player` (importing it defines the element).
+- IIFE `player.js`; in Phase 2 it's also served from the CDN at `https://cdn.tapframe.dev/player@1/player.js` (latest 1.x) and `player@1.2.3/player.js` (pinned).
+- Define guard: `if (!customElements.get('tap-frame')) customElements.define('tap-frame', TapframeElement)`.
+
+### Attributes
+
+| Attribute | Values | Default |
+| --- | --- | --- |
+| `src` | URL (relative to the page) or hosted id matching `^tf_[A-Za-z0-9]+$` (Phase 2) | required |
+| `device` | key from `devices.json`, or `none` for no frame | manifest device, then `pixel-8` |
+| `color` | `black`, `silver`, `blue` | `black` |
+| `autoplay` | `visible`, `click`, `off` | `click` |
+| `controls` | comma list of `restart`, `back`, `rotate`, `device`, `fullscreen` | `restart,back` |
+| `poster` | image URL | none until the manifest is loaded, then a generic phone screen |
+| `scale` | `fit` or a number | `fit` |
+| `theme` | `light`, `dark`, `auto` | `auto` |
+| `start-path` | route to open | manifest `startPath` |
+| `runtime-origin` | URL | `https://run.tapframe.dev` (set it to your local runtime in Phase 1) |
+| `api-origin` | URL for hosted ids (Phase 2) | `https://api.tapframe.dev` |
+
+### JavaScript API
+
+| Member | Behavior |
+| --- | --- |
+| `ready: Promise<void>` | Resolves after `runtime.loaded` |
+| `start()` | Starts loading if idle |
+| `restart()` | Sends `system.reset`. The next `runtime.ready` is the acknowledgement; the player then re-sends `runtime.load` with a **new** `sessionId` (fresh seed). No `runtime.ready` within 3 s → re-create the iframe |
+| `stop()` | Removes the iframe and returns to the poster |
+| `navigate(path)` | Sends `system.navigate` |
+| `setDevice(key)` | Changes the frame and iframe size without reloading the app |
+| `state` | `idle`, `loading`, `running`, `ended`, `error` |
+
+Events are `CustomEvent`s on the element: `ready`, `start`, `screen` (`detail.path`), `end` (`detail.reason`: `timeout`, `user`; `detail.seconds`), `error` (`detail.code`, `detail.message`).
+
+### Lifecycle
+
+1. **connectedCallback.** Attach an open shadow root and render: the stage, the frame SVG, the screen area (status bar, viewport, bottom bar), the poster with a play button, and the controls row. Nothing is fetched yet.
+2. **Resolve src.** A hosted id calls `GET {api-origin}/v1/demos/{id}` (Phase 2; in Phase 1 the player shows the error card with code `unsupported-src` for hosted ids), which returns `{ fileUrl, posterUrl, device, name }`. Otherwise resolve the URL against `document.baseURI`.
+3. **Autoplay.** `visible` uses an `IntersectionObserver` at 30% visibility; `click` waits for the play button; `off` waits for `start()`.
+4. **Load.** `fetch(src)` with a progress ring (read the body stream; total from `Content-Length` if present). Reject over 50 MB (`too-large`). Keep the `ArrayBuffer`.
+5. **Iframe.** Create it now (never earlier), with `title="Tapframe demo"` and the sandbox attributes from the Runtime origin section. Never move the iframe in the DOM once created (moving reloads it); rotate, device changes and fullscreen resize it in place. Size it to the device's viewport: width = device width; height = device height minus status bar minus bottom bar.
+6. **Handshake.** Wait for `runtime.ready` (10 s timeout → `runtime-timeout`). Post `runtime.load` with `buffer.slice(0)` transferred (keeping the original for restarts) and `startPath` from the `start-path` attribute when set. Wait for `runtime.loaded` (20 s timeout). Update name, device and status bar from the manifest. Dispatch `ready` and `start`.
+7. **Session timer.** At `session.maxMinutes`, show an overlay "Demo ended · Restart", remove the iframe and dispatch `end` with reason `timeout`. Test-only: a `__testSessionMs` property on the element overrides the length, honoured only when `runtime-origin` is on `localhost` or `127.0.0.1`. It is not part of the public API and is not documented.
+
+### Acting out bridge messages
+
+| Message | Player behavior |
+| --- | --- |
+| `haptics.*` | Shake the stage for 200 ms (translateX ±3 px, 4 cycles). With `prefers-reduced-motion`, show a small vibration icon in the status bar for 600 ms instead |
+| `notification.show` | Banner slides down from the status bar (look-specific style), auto-hides after 4 s, tap to dismiss |
+| `share.open` | Bottom sheet with "Copy link" and "Close"; reply `shared` or `dismissed` |
+| `purchase.sheet` | Store-style sheet with title and price; "Buy" shows a spinner for 1 s, then a check; reply `purchased` or `cancelled` |
+| `biometric.prompt` | Fingerprint dialog (Android look) or face prompt (iOS look); tap → reply `success: true` |
+| `camera.capture` | White shutter flash for 150 ms over the viewport, then reply `{ ok: true }`. The shim supplies the sample photo itself |
+| `toast.show` | Toast near the bottom for 2.5 s |
+| `location.icon` | Show or hide a location icon in the status bar |
+| `app.route` | Dispatch `screen` |
+| `analytics.event` | Forward to hosted analytics when the demo is hosted (Phase 2); otherwise ignore |
+
+Sheets, banners and dialogs are drawn by the player inside the screen area, over the iframe, so they look like system UI.
+
+### Status bar and bottom bar
+
+- Status bar height from the preset; background and icon color from `manifest.statusBar`. Clock shows the visitor's local time `HH:MM`, updated every minute. Signal, wifi and battery icons are inline SVG.
+- Android look: gesture pill (default), or a 3-button nav bar (back → `system.back`, home → `system.navigate` to `startPath`, recents does nothing). iOS look: a home indicator pill.
+
+### Scaling
+
+The stage is a fixed-size box (frame width × frame height in CSS px). A `ResizeObserver` on the host computes `scale = hostWidth / frameWidth` (or the `scale` attribute) and applies `transform: scale(s)` with `transform-origin: top left`; the host's height is set to `frameHeight × s`. Default host style: `display: block; width: 100%; max-width: 380px`.
+
+### Phones and tablets (coarse pointer, width ≤ 600 px)
+
+Show the poster card with an "Open demo" button. On tap, open a full-screen overlay (`position: fixed; inset: 0`) and create the iframe directly inside it (never move an existing iframe) at the viewport size, with no frame, no scaling and a close button; lock page scroll while open. The client script skips touch emulation automatically.
+
+### Controls
+
+Real `<button>`s with `aria-label`s, keyboard focusable: restart, back, rotate (swap iframe width and height), device (menu of presets), fullscreen (`requestFullscreen()` on the host).
+
+### Styling hooks
+
+CSS custom properties `--tapframe-frame-color`, `--tapframe-accent`, `--tapframe-controls-bg`, `--tapframe-font`; parts `::part(frame)`, `::part(controls)`, `::part(poster)`.
+
+### Error codes
+
+| Code | When | Shown to visitor |
+| --- | --- | --- |
+| `fetch-failed` | File request fails | "Couldn't load this demo." + Retry |
+| `too-large` | Over 50 MB | "This demo is too large to load." |
+| `runtime-timeout` | No `runtime.ready` in 10 s | "Demo didn't start." + Retry |
+| `sw-unavailable` | Browser blocks service workers in frames | "Open demo in a new tab" button |
+| `integrity` | Hash check failed | "This demo file is damaged." |
+| `unsupported-format` | Unknown `format` | "Update the Tapframe player to play this demo." |
+| `unsupported-src` | Hosted id used in Phase 1 | "Hosted demos aren't available yet." |
+| `same-origin-runtime` | `runtime-origin` equals the page origin | Developer-facing console error |
+
+## React wrapper and WordPress plugin
+
+Both are thin wrappers around the player; neither adds behavior of its own.
+
+### @tapframe/react (Milestone 3)
+
+```tsx
+'use client';
+import { useEffect, useRef } from 'react';
+
+export type TapframeProps = {
+  src: string;
+  device?: string;
+  color?: string;
+  autoplay?: 'visible' | 'click' | 'off';
+  controls?: string;
+  startPath?: string;
+  className?: string;
+  style?: React.CSSProperties;
+  onReady?: () => void;
+  onScreen?: (path: string) => void;
+  onEnd?: (reason: 'timeout' | 'user', seconds: number) => void;
+  onError?: (code: string, message: string) => void;
+};
+```
+
+- Imports `@tapframe/player` inside `useEffect` (dynamic `import()`), so server rendering in Next.js never touches `customElements`.
+- Renders `<tap-frame>` with props mapped to kebab-case attributes; attaches event listeners through a ref and removes them on unmount.
+- Ships a JSX type declaration for `tap-frame` in `IntrinsicElements`.
+- Test: renders in the Next.js App Router fixture page `fixtures/next-basic` with no hydration warnings.
+
+### WordPress plugin (Phase 2: don't build yet)
+
+Folder `wordpress/tapframe/`, PHP 7.4+, WordPress 6.0+.
+
+- **Uploads.** `upload_mimes` filter adds `tapframe => application/zip`; `wp_check_filetype_and_ext` filter accepts `.tapframe` files that sniff as zip.
+- **Shortcode.** `[tapframe src="" device="pixel-8" autoplay="visible" controls="restart,back"]`. All attributes pass through `esc_attr`. Output is the `<tap-frame>` tag; the player script is enqueued with `wp_enqueue_script` (CDN URL, `defer`) only on pages that use it.
+- **Block.** `block.json` block `tapframe/demo` with a MediaUpload button restricted to zip files, a device select, an autoplay select and a live preview in the editor.
+- **Settings page.** Default device, default autoplay, custom runtime origin (for self-hosters).
+- Later: submit to the wordpress.org plugin directory.
+
+## Hosted product (Phase 2: don't build yet)
+
+The hosted product stores demo files, resolves hosted ids for the player, enforces allowed domains and collects aggregate analytics. It never runs app code. Stack: Next.js App Router on Vercel (`app.tapframe.dev`) and Supabase (Auth, Postgres, Storage, Edge Functions at `api.tapframe.dev`).
+
+### Auth
+
+- Dashboard: Supabase Auth with email magic link and GitHub OAuth.
+- CLI (`tapframe login`): device-code flow. `POST /v1/cli/login/start` returns `{ code, verifyUrl }`; the user approves in the browser; the CLI polls `POST /v1/cli/login/poll` until it gets a personal access token. The token is stored in `~/.config/tapframe/credentials.json` (mode 600) and only its sha256 hash is stored server-side.
+
+### Database schema
+
+```sql
+create table profiles (
+  id uuid primary key references auth.users on delete cascade,
+  display_name text,
+  plan text not null default 'free' check (plan in ('free','indie','studio','agency')),
+  created_at timestamptz not null default now()
+);
+
+create table projects (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references profiles on delete cascade,
+  name text not null,
+  slug text not null,
+  created_at timestamptz not null default now(),
+  unique (owner_id, slug)
+);
+
+create table demos (
+  id text primary key,                 -- 'tf_' + 10-char nanoid
+  project_id uuid not null references projects on delete cascade,
+  name text not null,
+  current_build_id uuid,
+  device text not null default 'pixel-8',
+  autoplay text not null default 'click',
+  controls text not null default 'restart,back',
+  created_at timestamptz not null default now()
+);
+
+create table builds (
+  id uuid primary key default gen_random_uuid(),
+  demo_id text not null references demos on delete cascade,
+  version text not null,
+  build_id text not null,              -- manifest.buildId
+  storage_path text not null,          -- demos/<demo_id>/<build uuid>.tapframe
+  poster_path text,
+  size_bytes bigint not null,
+  sha256 text not null,
+  manifest jsonb not null,
+  status text not null default 'pending' check (status in ('pending','ready','failed')),
+  created_at timestamptz not null default now()
+);
+alter table demos add foreign key (current_build_id) references builds(id) on delete set null;
+
+create table allowed_domains (
+  id uuid primary key default gen_random_uuid(),
+  demo_id text not null references demos on delete cascade,
+  hostname text not null,              -- 'example.com' or '*.example.com'
+  unique (demo_id, hostname)
+);
+
+create table cli_tokens (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references profiles on delete cascade,
+  name text not null,
+  token_hash text not null unique,
+  last_used_at timestamptz,
+  revoked_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table daily_stats (
+  demo_id text not null references demos on delete cascade,
+  day date not null,
+  plays integer not null default 0,
+  total_seconds bigint not null default 0,
+  screens jsonb not null default '{}',   -- { "/premium": 12, ... }
+  primary key (demo_id, day)
+);
+```
+
+**Row level security:** enabled on every table. Owners can select, insert, update and delete rows that chain to their `projects.owner_id`. `daily_stats` is select-only for owners. Public access goes only through Edge Functions using the service role.
+
+**Storage:** private bucket `demos` (files); public bucket `posters`.
+
+### API (Edge Functions)
+
+| Endpoint | Auth | Behavior |
+| --- | --- | --- |
+| `POST /v1/builds/init` | CLI token | Body `{ projectSlug, demoId?, size, sha256, manifest }`. Checks plan limits, creates the demo if needed and a `pending` build. Returns `{ buildId, demoId, uploadUrl }` (signed upload URL, 15 min) |
+| `PUT <uploadUrl>` | signed URL | Direct upload to Storage |
+| `POST /v1/builds/{id}/complete` | CLI token | Checks the object exists and its size matches; marks `ready`; sets `current_build_id`; returns the embed snippet |
+| `GET /v1/demos/{id}` | public, CORS | Reads the request's `Origin`; allowed if the hostname matches `allowed_domains` (a demo with no domains allows all) or is `localhost`. Returns `{ name, device, autoplay, controls, posterUrl, fileUrl, buildId, branding }`, where `fileUrl` is a signed URL valid 10 minutes and `branding` is false on paid plans. Not allowed → 403 `{ code: 'domain-not-allowed' }`. `Cache-Control: no-store` |
+| `POST /v1/events` | public, CORS | Body `{ demoId, buildId, sessionId, events: [{ name, path?, seconds? }] }`. Upserts `daily_stats`: `start` adds a play, `end` adds seconds, `screen` increments `screens[path]`. Stores no IP address and sets no cookies |
+| `POST /v1/cli/login/start`, `/poll` | none | Device-code flow above |
+
+Put Cloudflare in front of `api.tapframe.dev` with a rate limit of 60 requests per minute per IP on public endpoints.
+
+### Player integration
+
+- A hosted id triggers `GET /v1/demos/{id}`, then the normal load path with `fileUrl`.
+- If `branding` is true (and always for self-hosted files), the player shows a small "Powered by Tapframe" link under the frame.
+- Hosted demos send `start`, `screen` and `end` to `/v1/events` with `navigator.sendBeacon` (batched, flushed on `end` and `pagehide`).
+
+### Dashboard pages
+
+| Route | Content |
+| --- | --- |
+| `/login` | Magic link, GitHub |
+| `/projects` | Project list, create project |
+| `/projects/[slug]` | Demos in the project |
+| `/demos/[id]` | Plays and average time (last 30 days), top screens, embed code with copy button, live preview, builds list with "Make current" |
+| `/demos/[id]/settings` | Device, autoplay, controls, allowed domains, delete |
+| `/settings/tokens` | Create and revoke CLI tokens |
+| `/billing` | Plan, upgrade, invoices |
+
+### Plan limits (enforced in `builds/init` and `demos/{id}`)
+
+| Plan | Hosted demos | Branding |
+| --- | --- | --- |
+| Free | 0 (self-host only) | Badge shown |
+| Indie | 5 | No badge |
+| Studio | Unlimited | No badge, custom frames |
+| Agency | Unlimited | White-label |
+
+## Testing and CI
+
+Every package has unit tests, and two fixture apps are built and played end to end in CI. A milestone is done only when its E2E suite passes in Chromium, Firefox and WebKit.
+
+### Fixture apps
+
+**`fixtures/expo-basic`** (latest Expo SDK, expo-router):
+
+- Home screen titled "Tapframe Fixture" with one button per shim: Haptics, Notify, Camera, Location, Share, Buy, Sign in, Save image, Biometric, Sensors (the Sensors button is added in Milestone 3, with the sensors shim).
+- Each button writes its result into a visible `<Text testID="result">`.
+- A counter stored with AsyncStorage ("Count: N").
+- A `fetch` to `https://api.fixture.test/hello` whose response is recorded in `seed/network.har`; the result is shown on screen.
+- A second screen `/details` (routing test) and `/settings/delete-account` (excluded route test).
+
+**`fixtures/flutter-basic`**: the same screens and buttons using the Flutter plugins from the Shims section, plus a long `ListView` for the drag-to-scroll test.
+
+### Unit tests (Vitest)
+
+| Package | What to test |
+| --- | --- |
+| `schema` | Valid and invalid manifests, config files, bridge envelopes |
+| `core` | Pack then unpack round trip; `manifest.json` is the first entry; hashes; path safety (`..`, absolute paths, symlinks rejected); size limits |
+| `cli` | Argument parsing, exit codes, `init` doesn't overwrite config, `.gitignore` update |
+| `adapter-expo` | `scan()` on fake `package.json` + `node_modules` trees; config wrapper generation; metro config generation; shim map |
+| `adapter-flutter` | `scan()` on fake `pubspec.yaml`, `pubspec.lock`, `package_config.json`; override merging; entrypoint generation |
+| `runtime` | HAR key normalization and matching; routing decisions (pure functions extracted from `sw.js`); session map persistence |
+| `player` | Scaling math; attribute parsing; state machine transitions; status bar clock format; message validation rejects wrong source or origin |
+
+### End-to-end (Playwright)
+
+Setup: build the fixture with the CLI, start `tapframe preview --no-open --file <fixture.tapframe>` (playground on 4280, runtime on 4281), open the playground page.
+
+| Test | Steps | Pass when |
+| --- | --- | --- |
+| Loads | Click the poster | "Tapframe Fixture" visible inside the iframe within 5 s |
+| Haptics | Tap Haptics | Stage gets the `shaking` class |
+| Notification | Tap Notify | Banner with the fixture's title is visible in the player |
+| Share | Tap Share, choose Close | Result shows "dismissed" |
+| Purchase | Tap Buy, choose Buy | Result shows "purchased" |
+| Camera | Tap Camera | Result shows the sample image size |
+| Storage | Tap counter twice, restart | Count resets to the seed value |
+| Network replay | Open home | Recorded response text visible; no real request leaves the test (assert with route interception) |
+| Routing | Open details, press back control | Back on home; `screen` events fired for both |
+| Excluded route | Navigate to `/settings/delete-account` | Toast "Not available in this demo", still on previous screen |
+| Timeout | Playground sets `__testSessionMs = 3000` on the player | "Demo ended" overlay and `end` event with reason `timeout` |
+| Drag scroll (Flutter) | Mouse drag on the list | List offset changes |
+| Mobile mode | Playwright iPhone device profile | Poster card and "Open demo" overlay instead of the frame |
+| Two demos | Playground with two players | Each keeps its own counter |
+
+### First-load measurement
+
+The 3-second first-load goal is measured as: time from the play click to `app.started`, in `tapframe preview`, Chromium, browser cache cleared, no network throttling, 5 runs, **median** reported. Each run also logs a breakdown per phase: file fetch, unzip + hash check, worker cache write, app boot. Milestone 1 reports the numbers for `fixtures/expo-basic` and MommyColor. If the median is over 3 s, report the breakdown and stop; optimizing needs approval first.
+
+### Visual tests
+
+`toHaveScreenshot` for the player chrome only (frame, status bar, sheets, banners) for each device and look, with the iframe replaced by a solid color.
+
+### Size budgets
+
+`size-limit` in CI: `player.js` ≤ 40 KB gzipped, `client.js` ≤ 15 KB gzipped, `runtime.js` + `sw.js` ≤ 30 KB gzipped.
+
+### GitHub Actions
+
+| Workflow | Trigger | Jobs |
+| --- | --- | --- |
+| `ci.yml` | every push and PR | install, lint, typecheck, unit tests, build packages, size-limit; runs on `ubuntu-latest` and `windows-latest` |
+| `e2e.yml` | PR and main | build `expo-basic` (Node; from Milestone 1), build `flutter-basic` (Flutter via `subosito/flutter-action`; from Milestone 2), Playwright on 3 browsers |
+| `release.yml` | push to main | Changesets version PR; on merge, publish (Release section). Phase 2 only; not created in Phase 1 |
+
+## Release and distribution (Phase 2: don't build yet)
+
+**Phase 1: nothing is published.** All packages are used through pnpm workspaces inside the monorepo. To try the CLI on a real project (for example MommyColor), run `pnpm --filter tapframe build`, then `npm link` inside `packages/cli`, and use `tapframe` from the app's folder. To try the player on a local test site, serve `packages/player/dist/player.js` and run `tapframe serve-runtime`.
+
+**Phase 2:** one merge of the Changesets version PR publishes everything: npm packages, CLI binaries, Homebrew and Scoop manifests, pub.dev packages, the player on the CDN and the runtime.
+
+### npm
+
+- `changeset publish` with `npm publish --provenance` for every public package in the npm names table.
+- Pre-1.0 releases use the `beta` dist-tag; 1.0 moves to `latest`.
+
+### CLI binaries
+
+- Matrix job runs `bun build packages/cli/src/index.ts --compile --target=<target> --outfile tapframe-<os>-<arch>` for `bun-darwin-arm64`, `bun-darwin-x64`, `bun-linux-x64`, `bun-linux-arm64`, `bun-windows-x64`.
+- Assets (`rn-shims/`, `dart-shims/`, `fonts/`, `runtime-preview/`) are embedded in the binary. Spike 4 confirms embedding works; fallback: download a versioned assets tarball to `~/.tapframe/assets/<version>/` on first run and verify its sha256.
+- Upload binaries and `SHA256SUMS` to the GitHub release.
+- macOS: sign and notarize when an Apple Developer account is available; until then document `xattr -d com.apple.quarantine`.
+
+### Homebrew and Scoop
+
+- Repo `tapframe/homebrew-tap`: formula `tapframe.rb` with URLs and sha256 for both macOS arches and Linux. The release workflow opens a commit updating version and hashes. Install: `brew install tapframe/tap/tapframe`.
+- Repo `tapframe/scoop-bucket`: `tapframe.json` manifest updated the same way. Install: `scoop bucket add tapframe https://github.com/tapframe/scoop-bucket` then `scoop install tapframe`.
+
+### pub.dev
+
+- `dart/tapframe_flutter` and `dart/tapframe_shims` published with `dart pub publish` from CI using a verified publisher (the product domain).
+- The CLI embeds the same version of the Dart shim sources, so builds work offline and stay matched to the CLI version.
+
+### CDN (player)
+
+- Cloudflare Pages project `tapframe-cdn` at `cdn.tapframe.dev`.
+- Each release uploads `player@<version>/player.js` (immutable) and updates `player@<major>/player.js` (5-minute cache).
+- jsDelivr serves the npm package automatically as a fallback: `https://cdn.jsdelivr.net/npm/@tapframe/player@1/dist/player.js`.
+
+### Runtime
+
+- Deploy `packages/runtime` to `run.tapframe.dev` on every release.
+- The runtime must keep playing every format-1 file and work with every player 1.x. A breaking runtime change requires a new major version of the player and a new runtime path (`run.tapframe.dev/v2/`).
+
+### Versioning policy
+
+- Semver for all packages. The CLI, player, runtime and shims share one version number to keep support simple.
+- The file `format` number changes only when old players can't read new files.
+
+## Milestones
+
+Work top to bottom. Each milestone ends with its acceptance check; don't start the next one until it passes. Phase 1 runs entirely on a developer's machine: no deployment, no publishing, no accounts. Durations are estimates for one developer working with an AI assistant.
+
+## Phase 1: Core
+
+### Milestone 0: Foundations (week 1)
+
+- [ ] Create the monorepo exactly as in the repo layout; pnpm, Turborepo, TypeScript base config, ESLint, Prettier, lint-staged
+- [x] Pick the CLI framework and write it into this spec: citty (2026-11-20)
+- [ ] `packages/schema`: manifest, config, bridge envelope and message schemas with unit tests
+- [ ] `packages/devices`: `devices.json` with the 4 presets and frame geometry; draw the generic frame SVGs
+- [ ] `apps/playground`: static page wired to `packages/player/dist/player.js` (it plays demos once the player exists in Milestone 1)
+- [ ] `ci.yml` running lint, typecheck and unit tests (CI is fine in Phase 1; it builds and tests, it doesn't publish)
+- [ ] Run Spikes 1 and 3; record results in the Spikes section
+
+Acceptance: CI is green, the schema tests pass, and the spike results are written down.
+
+### Milestone 1: Expo end to end (weeks 2 to 5)
+
+- [ ] `packages/core`: pack and unpack, hashes, path safety, temp workspace helper
+- [ ] CLI `init`, `doctor`, `build` with exit codes and plain-English errors
+- [ ] `adapter-expo`: detect, toolchain check, app info, scan, config wrapper, metro wrapper, export, verify
+- [ ] `bridge-client` and the RN shims: storage, secure-storage, haptics, notifications, camera (expo-camera, expo-image-picker), location, share, purchases (react-native-iap), auth (google-signin), media-library, biometrics, filesystem
+- [ ] Generic `noop` shim
+- [ ] `packages/runtime`: runtime.html, runtime.js, sw.js (session map, routing, CSP, HAR replay), client.js (all 10 responsibilities)
+- [ ] Player: element, attributes, lifecycle, frames, status and bottom bars, scaling, acting out every bridge message, controls, error states
+- [ ] CLI `preview` (two local servers) and `serve-runtime`
+- [ ] `fixtures/expo-basic` and the Expo E2E tests, with `e2e.yml`
+- [ ] Size budgets in CI
+
+Acceptance: `fixtures/expo-basic` passes every E2E test in 3 browsers, and MommyColor, built with the linked CLI, plays in `tapframe preview` with no console errors and a first load under 3 seconds.
+
+### Milestone 2: Flutter end to end (weeks 6 to 9)
+
+- [ ] Run Spike 2 first
+- [ ] `adapter-flutter`: detect, toolchain, app info, scan, overrides, entrypoint, build, service worker removal
+- [ ] `dart/tapframe_shims`: every plugin in the Flutter plugin map
+- [ ] `dart/tapframe_flutter` (`Tapframe.isDemo`), used from the monorepo by path
+- [ ] Client script: Flutter touch conversion
+- [ ] `fixtures/flutter-basic` and the Flutter E2E tests
+
+Acceptance: `fixtures/flutter-basic` passes E2E in 3 browsers, including drag scrolling.
+
+### Milestone 3: Core polish (weeks 10 and 11)
+
+- [ ] Phone and tablet full-screen overlay mode
+- [ ] `tapframe record` (HAR recording proxy)
+- [ ] Monorepo (hoisted `node_modules`) support in the Expo adapter
+- [ ] `@tapframe/react` with the `fixtures/next-basic` page
+- [ ] Remaining RN shims: react-native-purchases, expo-apple-authentication, expo-sensors (and the fixture's Sensors button)
+- [ ] README for every package and a local quick-start guide (link the CLI, build, preview, embed on a local page)
+
+Acceptance (end of Phase 1): on a clean machine, following only the local quick start, someone can build MommyColor and one Flutter app, and see both playing inside phone frames on a plain local HTML page, using `tapframe serve-runtime` as the runtime origin, with every shim behaving as specified.
+
+## Phase 2: Business (don't start until Phase 1 is accepted)
+
+Listed only so the order is clear. Each item gets its own detailed plan when Phase 2 begins.
+
+1. **Release and hosting:** secure the Tapframe domain and package names; publish to npm, pub.dev, Homebrew and Scoop; standalone binaries (Spike 4); deploy the runtime to `run.tapframe.dev` and the player to `cdn.tapframe.dev`.
+2. **Hosted product:** Supabase schema, Edge Functions, dashboard, `tapframe login` and `publish`, hosted ids in the player, allowed domains, analytics, billing, branding badge.
+3. **WordPress and launch:** WordPress plugin, landing page with a live MommyColor demo, 1.0 release.
+
+## Spikes and open questions
+
+These are the riskiest assumptions in the spec. Prove each one in a throwaway branch before building on it, and write the result under its heading. If a spike fails, stop and update this spec before continuing.
+
+### Spike 1: Expo build in a temp workspace (Milestone 0)
+
+- Use a throwaway Expo app (SDK 52+), not the fixture.
+- Copy it without `node_modules`, link `node_modules` (directory junction on Windows), and run `expo export --platform web` with `baseUrl: "/app"` and `web.output: "single"`.
+- Swap `expo-haptics` for a dummy file through `resolver.resolveRequest` and confirm the bundle contains the dummy.
+- The dummy lives outside the project and imports `react`; resolve requests coming from the shims folder as if they came from the project root, and confirm the bundle contains a single copy of React.
+- Serve the output under `/app/` from a static server and confirm deep links work with an index fallback.
+- Measure bundle size of the throwaway app.
+- Try overriding system font names with `@font-face` (for example `Segoe UI` → Roboto) inside the app frame and note which browsers respect it.
+- Result (2026-11-20, Windows 11, Node 22.18, throwaway app from `create-expo-app@5.0.0 --template default`: Expo SDK 58.0.26, React 19.3, react-native 0.88.1, expo-router, plus `expo-haptics`). **Go, with two adapter findings (below).**
+
+  | Check | Result |
+  | --- | --- |
+  | Copy to `<project>/.tapframe/build-<id>/` without the excluded folders; `node_modules` as a directory junction | ✔ export works through the junction (55–63 s with `--clear`) |
+  | `app.json` override `experiments.baseUrl: "/app"` + `web.output: "single"` (template default is `"server"`) | ✔ every `src`/`href` in `index.html` starts with `/app/` |
+  | `resolveRequest` swaps `expo-haptics` for a dummy outside the project | ✔ dummy in the bundle, no real `expo-haptics` sources; tapping the button runs the dummy in Chromium, Firefox and WebKit |
+  | Single React copy (R2), with a second React placed next to the shim | Without the fix: **2 copies**. With "resolve requests from the shims folder as if from the project root": **1 copy** ✔ |
+  | Served under `/app/` with an index fallback | ✔ home and the deep link `/app/explore` render in all 3 browsers, no console errors |
+  | Spec's worker HTML CSP (no `'unsafe-eval'`) | ✔ app runs in all 3 browsers; header confirmed on home and deep link. `'unsafe-eval'` not needed for Expo |
+  | Bundle size (default template) | JS: 6 files, 2.0 MB raw / **512 KB gzip**; 44 files in total including source maps |
+  | Real project untouched (rule 6) | ✔ `app.json` unchanged, no `metro.config.js`; deleting the workspace removed the junction without touching the real `node_modules` |
+  | Paths over 260 chars (Windows long paths disabled on this machine) | ✔ longest output path 284 chars; Node and Metro handled it |
+
+  **Font override** (`@font-face` with a system font's family name, tested via text width):
+
+  | Family | Chromium | Firefox | WebKit |
+  | --- | --- | --- | --- |
+  | `Segoe UI`, `Arial`, `Roboto`, `-apple-system`, `BlinkMacSystemFont` | replaced | replaced | replaced |
+  | `system-ui` (generic) | kept | kept | replaced |
+  | `sans-serif` (generic) | kept | kept | kept |
+
+  **Adapter findings (approved 2026-11-20; now in Expo adapter › checkToolchain; fonts now client.js responsibility 10):**
+  1. Expo SDK 58 requires Node `^22.13`. `checkToolchain` should check Node against the `engines.node` of the project's installed `expo` package, not a flat "Node 20+".
+  2. `@expo/metro-runtime` is installed only as an indirect dependency (it isn't in the template's `package.json`). `checkToolchain` should check it by resolving it from the project, not by reading `package.json`.
+
+  Timings: cold headless first loads from a local server were 0.7–1.4 s in Chromium, 1.9–3.0 s in Firefox and 1.5–7.6 s in WebKit (Windows). The 3 s first-load goal gets a proper measurement in Milestone 1 with the real runtime.
+
+### Spike 2: Flutter release web build (before Milestone 2)
+
+- `--base-href /app/`, `--no-web-resources-cdn`, and removing Flutter's service worker on the minimum supported Flutter version and the latest stable.
+- Does `debugDefaultTargetPlatformOverride` set in a generated entrypoint affect a release web build?
+- Does a `dependency_overrides` path package named `image_picker` replace the federated plugin cleanly?
+- Does Flutter web accept re-dispatched `PointerEvent`s with `pointerType: 'touch'` for drag scrolling?
+- First-load size and time for `fixtures/flutter-basic` with CanvasKit.
+- Result: *not run yet*
+
+### Spike 3: Service worker in a cross-origin iframe (Milestone 0)
+
+- Register a worker from an iframe on `localhost:4281` embedded in a page on `localhost:4280`, then with two different local hostnames (for example localhost and 127.0.0.1); testing on real domains over HTTPS waits for Phase 2.
+- Test Chrome, Firefox, Safari (macOS and iOS) and each browser's private mode. Record where it fails.
+- Confirm `resultingClientId` and `clientId` mapping, Cache Storage writes of 20 MB, and that the iframe's `contentWindow` stays reachable after `location.replace`.
+- Build the "Open demo in a new tab" fallback and confirm it works where the iframe path fails.
+- Result (2026-11-20, Windows 11, Playwright 1.65.1: Chromium 159, Firefox 159, WebKit 27.2; plus installed Chrome 157 and Edge 157). **Go, with one required change (below).**
+
+  | Check | Chromium / Chrome / Edge | Firefox (Playwright build) | WebKit (Playwright, Windows) |
+  | --- | --- | --- | --- |
+  | Worker registers and controls an iframe on `localhost:4281` inside `localhost:4280` (same-site, cross-origin) | ✔ | ✔ | ✔ |
+  | Same with `127.0.0.1:4281` inside `localhost:4280` (cross-site, storage partitioned) | ✔ | ✔ | ✔ |
+  | Session map: navigation keyed by `resultingClientId`, subresources found by `clientId`, map persisted in `tapframe-meta` | ✔ | ✔ | ✔ |
+  | 20 MB written to Cache Storage from transferred buffers | ✔ 0.2–0.3 s | ✔ 0.3–0.9 s | ✔ 0.1–2.4 s |
+  | SPA fallback: unknown `/app/` route with `Accept: text/html` → `index.html` | ✔ | ✔ | ✔ |
+  | `event.source === iframe.contentWindow` still true after `location.replace` | ✔ | ✔ | ✔ |
+  | New-tab fallback (`window.open`, messages via `window.opener`) | ✔ | ✔ with the change below | ✔ |
+  | **Repeat visit** (registration already exists): new page load is controlled | ✔ | **✘ not controlled, even after the reload** | ✔ |
+  | Repeat visit with the explicit-claim step below | ✔ (not needed) | ✔ iframe and new tab | ✔ (not needed) |
+
+  Ephemeral (incognito-like) and persistent profiles gave the same results.
+
+  **Required change (approved 2026-11-20; now in Session flow step 2):** if the page isn't controlled once `navigator.serviceWorker.ready` resolves, post `{ type: 'claim' }` to `registration.active`. The worker calls `clients.claim()`, which fires `controllerchange`. Only if that fails within ~1.5 s does the runtime reload once, and only after that does it report `sw-unavailable`. Without this step, every repeat visit fails in Firefox.
+
+  **Not tested:** real Safari on macOS and iOS (no Apple hardware, D9). Desktop Firefox outside Playwright (not installed; the repeat-visit failure may be specific to Playwright's Firefox build, but the claim step is harmless either way). Real private-browsing windows (Firefox has historically restricted service workers in private mode). HTTPS on real domains (Phase 2).
+
+### Spike 4: Standalone CLI binary (Phase 2)
+
+- `bun build --compile` of a small CLI that spawns `npx` and `flutter`, reads embedded asset files, and writes a zip, on macOS, Windows and Linux.
+- Result: *not run yet*
+
+### Open questions
+
+**Phase 1**
+
+- [x] Minimum supported Expo SDK and Flutter versions: Expo SDK 52+, Flutter 3.22+ (Flutter confirmed in Spike 2)
+- [x] Default location coordinates for the location shim: 51.5072, -0.1276
+- [x] iOS-look font: Inter as the stand-in (Apple's SF fonts can't be redistributed)
+
+Decisions and spec changes made on 2026-11-20 are logged in `docs/DECISIONS.md`.
+
+**Phase 2 (decide later)**
+
+- [ ] Secure the tapframe domain and confirm the npm, pub.dev and GitHub names are free
+- [ ] Billing provider for a business based in India: Razorpay, Lemon Squeezy or Paddle
+- [ ] Whether the Free plan gets one hosted demo for discovery

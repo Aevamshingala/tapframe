@@ -1,0 +1,10 @@
+{
+  "name": "@tapframe/playground",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Local test page for the <tap-frame> player, served by tapframe preview on port 4280.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  }
+}

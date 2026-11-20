@@ -1,0 +1,46 @@
+{
+  "pixel-8": {
+    "look": "android",
+    "width": 412,
+    "height": 915,
+    "statusBar": 24,
+    "bottomBar": 16,
+    "cornerRadius": 32,
+    "frameWidth": 436,
+    "frameHeight": 939,
+    "screenOffset": { "x": 12, "y": 12 }
+  },
+  "galaxy-s24": {
+    "look": "android",
+    "width": 360,
+    "height": 780,
+    "statusBar": 24,
+    "bottomBar": 16,
+    "cornerRadius": 28,
+    "frameWidth": 380,
+    "frameHeight": 800,
+    "screenOffset": { "x": 10, "y": 10 }
+  },
+  "iphone-16": {
+    "look": "ios",
+    "width": 393,
+    "height": 852,
+    "statusBar": 54,
+    "bottomBar": 34,
+    "cornerRadius": 55,
+    "frameWidth": 421,
+    "frameHeight": 880,
+    "screenOffset": { "x": 14, "y": 14 }
+  },
+  "iphone-se": {
+    "look": "ios",
+    "width": 375,
+    "height": 667,
+    "statusBar": 20,
+    "bottomBar": 0,
+    "cornerRadius": 0,
+    "frameWidth": 411,
+    "frameHeight": 847,
+    "screenOffset": { "x": 18, "y": 90 }
+  }
+}

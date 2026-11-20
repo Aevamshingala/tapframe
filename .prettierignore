@@ -1,0 +1,8 @@
+node_modules
+dist
+coverage
+.turbo
+.tapframe
+pnpm-lock.yaml
+# The spec is the source of truth and is edited by hand; never reformat it.
+Tapframe — Build Spec (for the IDE).md

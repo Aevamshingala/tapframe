@@ -1,0 +1,15 @@
+{
+  "name": "@tapframe/runtime",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Static runtime site: runtime.html, runtime.js, sw.js and client.js.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "lint": "eslint ."
+  }
+}

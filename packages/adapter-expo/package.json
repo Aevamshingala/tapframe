@@ -1,0 +1,15 @@
+{
+  "name": "@tapframe/adapter-expo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Expo / React Native adapter for tapframe build.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "lint": "eslint ."
+  }
+}

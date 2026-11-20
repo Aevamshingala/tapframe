@@ -1,0 +1,15 @@
+{
+  "name": "@tapframe/adapter-flutter",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Flutter adapter for tapframe build (drives the Flutter toolchain).",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "lint": "eslint ."
+  }
+}

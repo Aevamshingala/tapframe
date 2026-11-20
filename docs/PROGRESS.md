@@ -1,0 +1,245 @@
+# Tapframe — Implementation Log
+
+One entry per task, newest first, written when the task's checks pass. The task list and status board are in [ROADMAP.md](ROADMAP.md); decisions are in [DECISIONS.md](DECISIONS.md).
+
+Each entry records: requirement · plan · files affected · changes made · tests performed · test results · remaining issues · approval.
+
+---
+
+## Milestone 0 acceptance (2026-11-20)
+
+Spec: "CI is green, the schema tests pass, and the spike results are written down."
+
+| Criterion                  | Result                                                                                                                                                          |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CI green                   | ✔ locally: the `ci.yml` steps pass (install, lint, typecheck, test, build, format). Remote run pending a GitHub remote (D4); per instruction this doesn't block |
+| Schema tests pass          | ✔ 119/119 (plus 36/36 devices)                                                                                                                                  |
+| Spike results written down | ✔ Spike 3 and Spike 1 results are in the spec                                                                                                                   |
+
+**Approval:** ☑ Milestone 0 accepted 2026-11-20 (remote CI pending D4). Decisions approved the same day and logged in DECISIONS.md: S3-claim, S1-node, S1-runtime, the reply convention (match only on `replyTo`), look-font aliases (client.js responsibility 10) and the first-load measurement definition. All six are written in the spec.
+
+**Housekeeping:** `.gitignore` checked (no `node_modules`, `dist`, `.turbo`, `.tapframe`, build output or logs in the commit), Milestone 0 committed on `main`. No GitHub remote was given, so nothing was pushed and D4 stays open. M1 carry-ins (R2 test in the metro wrapper, early `size-limit`, `replyTo` and font unit tests, first-load breakdown) are folded into the M1 rows in ROADMAP.md.
+
+---
+
+## M0.8: Spike 1, Expo build in a temp workspace (2026-11-20)
+
+**Status:** ☑ go. Two adapter findings need approval.
+
+**Requirement:** Spec › Spikes › Spike 1 (with C17: throwaway app; R2: prove a single React copy; R3: Windows junction).
+
+**Plan:** create a throwaway Expo app (SDK 58, default template with expo-router) and add `expo-haptics`. A script mirrors build pipeline steps 3–6 and Expo build steps 1–6: workspace copy plus junction, `app.json` override, metro wrapper with shim map, export, verify. Build twice: without and with the R2 fix, with a second React copy placed next to the dummy shim. Serve the output under `/app/` with an index fallback and check home, haptics and a deep link in 3 browsers, then the same under the spec CSP. Check the real project is untouched and that cleanup is safe with the junction. Run the font override test.
+
+**Files affected:** none in the repo (spike code in the session scratchpad: `spike1/build.mjs`, `serve-check*.mjs`, `fonts.mjs`, `csp-header-check.mjs`, `cli-assets/`). Spec › Spike 1 › Result written.
+
+**Results:** see the spec. Everything passes. The R2 fix is proven (2 React copies → 1). Expo needs no `'unsafe-eval'`. Default-template JS is 512 KB gzip. Named system fonts can be overridden in all browsers; `system-ui` only in WebKit.
+
+**Tests performed:** 3 exports; 3-browser runtime checks with and without CSP; CSP header verification; project-untouched check; junction-safe `rmSync` check; font widths in 3 browsers.
+
+**Remaining issues:**
+
+- Approve S1-node (check Node against `expo`'s `engines`) and S1-runtime (resolve `@expo/metro-runtime` from the project).
+- First-load time: measure properly in M1 with the real runtime (cold WebKit loads hit 7.6 s once).
+- M1.1 must include a unit test that workspace cleanup removes the junction without following it.
+
+**Approval:** pending
+
+---
+
+## M0.7: Spike 3, service worker in a cross-origin iframe (2026-11-20)
+
+**Status:** ☑ go. One required runtime change found; it needs approval.
+
+**Requirement:** Spec › Spikes › Spike 3.
+
+**Plan:** a throwaway mini runtime following spec Session flow steps 2–7 (register the worker, handshake, transfer files to the worker, Cache Storage per session, `location.replace` into `/app/`, a worker that maps sessions by client id and serves `/app/**` with SPA fallback). Run it under Playwright in 3 browsers × ephemeral/persistent profiles × {same-site iframe, cross-site iframe, new-tab fallback}, then repeat-visit runs, then installed Chrome and Edge.
+
+**Files affected:** none in the repo (spike code lives in the session scratchpad: `server.mjs`, `host/`, `runtime/`, `run.mjs`, `repeat.mjs`, `debug-ff*.mjs`). Spec › Spike 3 › Result written.
+
+**Results:** see the table in the spec. Everything passes in Chromium, Chrome, Edge and WebKit. Firefox passes on first visits, but **every repeat visit fails** (the page isn't controlled, and a reload doesn't help). Fix: the runtime asks the active worker to `clients.claim()`. With it, Firefox passes every repeat visit in the iframe and the new tab.
+
+**Tests performed:** an 18-run matrix; repeat visits ×5 per browser before and after the fix; installed Chrome 157 / Edge 157 repeat runs; Firefox isolation runs (fresh context vs. after a previous visit).
+
+**Remaining issues:**
+
+- Approve the explicit-claim change to Session flow step 2 (needed by M1.3).
+- Untested: real Safari macOS/iOS (D9), desktop Firefox outside Playwright, real private-mode windows, HTTPS domains (Phase 2).
+- Playwright for E2E: version 1.65.1 used here; it will be pinned in the workspace in M1.13.
+
+**Approval:** pending
+
+---
+
+## M0.6: `ci.yml` (2026-11-20)
+
+**Status:** ☑ done locally, CI pending remote (D4)
+
+**Requirement:** Spec › Testing and CI › `ci.yml`, plus R3 (windows-latest job).
+**Files affected:** `.github/workflows/ci.yml`.
+**Changes made:** on every push and PR, a matrix of `ubuntu-latest` and `windows-latest`, Node 20, pnpm from `packageManager`, then: install (frozen lockfile) → lint → typecheck → test → build → format check. The size-limit step is added in M1.6.
+**Tests performed:** the same steps run locally in the same order.
+**Test results:** install ✔, lint 11/11 ✔, typecheck 12/12 ✔, test 12/12 ✔, build 2/2 ✔. The format check first failed on 5 new unformatted files (so it works); ✔ after `pnpm format`.
+**Remaining issues:** no GitHub remote yet; local machine runs Node 22, so Node 20 is only exercised once CI runs.
+**Approval:** pending
+
+---
+
+## M0.5: `apps/playground` (2026-11-20)
+
+**Status:** ☑ done
+
+**Requirement:** Spec › Milestone 0: static page that loads the player from the local build (C17: shows a notice until M1).
+**Files affected:** `apps/playground/index.html`, `apps/playground/package.json` (`@tapframe/playground`, private); placeholder removed.
+**Changes made:** a page with `<tap-frame runtime-origin="http://localhost:4281">`; `?src=` picks the demo file (default `demo.tapframe`); loads `./player.js` (which `tapframe preview` will serve next to the page in M1); shows a "player isn't built yet" notice when the script is missing or the element isn't defined.
+**Tests performed:** loaded in Chromium via Playwright, with a screenshot.
+**Test results:** notice visible ✔; `src` set from the query ✔; `runtime-origin` = `http://localhost:4281` ✔.
+**Remaining issues:** none. The `__testSessionMs` and two-player setup arrive with the M1 E2E work.
+**Approval:** pending
+
+---
+
+## M0.4: `@tapframe/devices` (2026-11-20)
+
+**Status:** ☑ done
+
+**Requirement:** Spec › Device presets and Milestone 0: `devices.json` with 4 presets and frame geometry (C14); generic frame SVGs.
+**Files affected:** `packages/devices/devices.json`, `src/index.ts`, `src/index.test.ts`, `package.json` (exports `.` and `./devices.json`, build script, depends on `@tapframe/schema`).
+**Changes made:**
+
+- 4 presets with the spec's sizes and gesture navigation. Frame geometry is my design choice: 10–14 px bezels; the iPhone SE preset has 90 px top and bottom bezels.
+- `renderFrameSvg(preset, color)` draws one generic frame from the geometry, coloured `var(--tapframe-frame-color, <colour>)`.
+- `FRAME_COLORS` (black/silver/blue) and `DEFAULT_DEVICE`.
+
+**Tests performed:** 36 unit tests; a screenshot of all 12 frame/colour combinations plus the CSS override.
+**Test results:**
+
+- 36/36 ✔. They check: the JSON validates against the schema; exactly the 4 spec presets; values match the spec table; the screen fits centred inside the frame; SVGs are frame-sized with the screen at the offset; no text, images, links or brand names in any SVG.
+- Screenshot reviewed: generic shapes, distinct colours, CSS override works.
+
+**Remaining issues:** none.
+**Approval:** pending
+
+---
+
+## M0.3: `@tapframe/schema` (2026-11-20)
+
+**Status:** ☑ done
+
+**Requirement:** Spec › Shared contracts (manifest, config, bridge messages, device presets) and Milestone 0 task 3: schemas with unit tests, including the approved contract fixes (C2–C4, C7, C10, C11, C14–C16) and D8 (zod 4, `.prefault({})`, nested-default tests).
+
+**Plan:** one module per contract → explicit per-type envelope schemas → tests for valid input, invalid input and defaults → tsup ESM + CJS + d.ts build → smoke-test the built package.
+
+**Files affected**
+
+- `packages/schema/src/manifest.ts`: `Manifest`, `SeedStorage`, `PlatformLook`, `StatusBarStyle`, `NetworkPolicy`, `DEFAULT_IGNORE_PARAMS`
+- `packages/schema/src/config.ts`: `Config`
+- `packages/schema/src/devices.ts`: `DevicePreset`, `Devices` (with frame geometry, C14)
+- `packages/schema/src/bridge.ts`: `Envelope<T,P>`, `MessagePayloads` (19 types), `ReplyPayloads` (4), `BridgeMessage`, `BridgeReply`, `parseBridgeData()`, `TIMEOUT_REPLIES`, `REPLY_TIMEOUT_MS`, `NetworkMissMessage` (C11)
+- `packages/schema/src/index.ts`, `fixtures.test-helpers.ts`, 4 × `*.test.ts`
+- `packages/schema/package.json`: `exports` (ESM/CJS + types), `build` script, `zod` dependency
+- Root `package.json`: `tsup` dev dependency
+- Spec: `createdAt` → `z.iso.datetime()` (zod 4); reply envelope convention and per-type timeout replies written into Bridge messages
+
+**Changes made**
+
+- Every object default in the spec uses `.prefault({})`, so a missing `seed`, `session` or `flutter` still gets its inner defaults.
+- Manifest: `exclude`, `seed.ignoreParams` added; `fonts` and `session.resetOnReload` removed. Config: `seed.ignoreParams`, `poster`, `flutter.wasm`, int 1–60 `maxMinutes`.
+- Bridge: requests/events and replies are validated by two discriminated unions. `parseBridgeData()` returns `null` for anything that isn't a valid Tapframe envelope (callers still check `event.source`/`event.origin`).
+
+**Spec clarifications made in this task (please confirm)**
+
+- Reply envelopes: same `type` as the request, own `id`, `replyTo` = the request's `id`. The spec only said "replies reuse it".
+- Timeout replies: `share.open` → dismissed, `purchase.sheet` → cancelled, `biometric.prompt` → `success: false`, `camera.capture` → `ok: true` (its only possible value).
+
+**Dependencies added**
+
+| Package | Version | Where                | Reason                                   |
+| ------- | ------- | -------------------- | ---------------------------------------- |
+| zod     | 4.6.7   | schema (runtime dep) | Spec: single source for contracts (D8)   |
+| tsup    | 8.5.1   | root dev             | Spec's library bundler; v9 needs Node 22 |
+
+**Tests performed:** `pnpm --filter @tapframe/schema build|typecheck|test`; ESM `import` and CJS `require` of the built package; root `pnpm lint`, `typecheck`, `test`, `build`, `format:check`.
+
+**Test results**
+
+- 119 / 119 tests pass (4 files). They cover a valid manifest; 19 invalid-field cases; 8 missing required fields; nested defaults (empty, partial, overridden); default arrays not shared between parses; config defaults, invalid cases and error field path; device presets; every one of the 19 message types valid and invalid; envelope errors; all reply values and timeout replies; `parseBridgeData` on junk input; `network.miss`.
+- Typecheck ✔ (the first version failed on generic mapped types and was rewritten with explicit per-type schemas). Build ✔ (ESM 7.2 KB, CJS 10.4 KB, d.ts). ESM and CJS smoke tests ✔.
+- Root lint / typecheck / test: 11/11 ✔; format ✔.
+
+**Remaining issues:** confirm the two spec clarifications above.
+
+**Approval:** pending
+
+---
+
+## M0.1: Monorepo scaffold (2026-11-20)
+
+**Status:** ☑ approved (2026-11-20)
+
+**Requirement:** Spec › Milestones › Milestone 0, task 1: create the monorepo per the repo layout, with pnpm, Turborepo, a TypeScript base config, ESLint, Prettier and lint-staged.
+
+**Plan:** root config → 11 placeholder packages → placeholder folders for later milestones → install → run lint/typecheck/test → negative check → format check.
+
+**Files affected**
+
+- Root: `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `tsconfig.base.json`, `eslint.config.js`, `.prettierrc.json`, `.prettierignore`, `.gitignore`, `.gitattributes`, `pnpm-lock.yaml`
+- `packages/{schema,core,cli,adapter-expo,adapter-flutter,shims-react-native,bridge-client,runtime,player,devices,react}/`: `package.json`, `tsconfig.json`, `src/index.ts` (contains only `export {};`)
+- `.gitkeep` in `dart/tapframe_shims`, `dart/tapframe_flutter`, `apps/playground`, `fixtures/expo-basic`, `fixtures/flutter-basic`, `fixtures/next-basic`
+
+**Changes made**
+
+- pnpm 10 workspace (`packageManager: pnpm@10.30.3`; corepack needs an exact version), `pnpm.onlyBuiltDependencies: [esbuild]`, `pnpm.ignoredBuiltDependencies: [simple-git-hooks]` (its install script is replaced by the `prepare` script).
+- Turborepo pipelines `build`, `test`, `typecheck`, `lint`, `size`.
+- TypeScript 5.9.3, `strict` + `noUncheckedIndexedAccess`.
+- ESLint 10 flat config + typescript-eslint + eslint-config-prettier; Prettier (single quotes, width 100, LF); the spec file is excluded from formatting.
+- Pre-commit hook: simple-git-hooks → lint-staged.
+- All packages `private: true`, `engines.node >=20`. The root (dev tooling only) uses `>=20.19`, which ESLint 10 requires.
+- Not created (scope rules): `apps/dashboard`, `wordpress/` (Phase 2), `apps/docs` ("later").
+
+**Dependencies added (root dev only)**
+
+| Package                | Version         | Reason                                             |
+| ---------------------- | --------------- | -------------------------------------------------- |
+| turbo                  | 2.11.13         | Task runner named in the spec                      |
+| typescript             | 5.9.3           | Spec says TS 5.x (7.0 is the newest)               |
+| eslint, @eslint/js     | 10.15.0, 10.0.1 | Linting; ESLint 9 is end of life                   |
+| typescript-eslint      | 8.73.0          | TypeScript lint rules                              |
+| eslint-config-prettier | 10.1.8          | Turns off ESLint rules that conflict with Prettier |
+| prettier               | 3.10.1          | Formatting                                         |
+| lint-staged            | 16.4.0          | Pre-commit checks (D3); v17 needs Node 22          |
+| simple-git-hooks       | 2.14.0          | Installs the git hook (D3)                         |
+| vitest                 | 4.1.12          | Unit tests; v5 needs Node 22                       |
+| @types/node            | 20.19.43        | Node 20 types (spec minimum)                       |
+
+**Tests performed**
+
+1. Clean `pnpm install`
+2. `pnpm lint`, `pnpm typecheck`, `pnpm test`
+3. Negative check: a temporary file with a type error and an unused variable
+4. `pnpm format:check`
+
+**Test results**
+
+1. Install succeeds with no warnings (a first-install warning about build scripts went away after a clean reinstall)
+2. lint 11/11 ✔, typecheck 11/11 ✔, test 11/11 ✔ (each exit 0)
+3. eslint exit 1, tsc exit 2 → errors are caught; temporary file removed
+4. ✔ after `pnpm format` (docs tables reflowed)
+
+**Remaining issues**
+
+- No GitHub remote yet (D4); `ci.yml` is task M0.6.
+- Nothing committed to git yet (repo has no commits).
+
+**Approval:** approved 2026-11-20 ("go for next Milestone")
+
+---
+
+## M0.2: CLI framework decision (2026-11-20)
+
+**Status:** ☑ done
+
+**Requirement:** Spec › Milestone 0: pick citty or commander and write it into the spec.
+**Changes made:** spec tooling row → `citty`; Milestone 0 checkbox ticked; logged as D1.
+**Tests performed:** searched the spec for "commander" → no matches.
+**Remaining issues:** none.
+**Approval:** decided by the user (D1).
