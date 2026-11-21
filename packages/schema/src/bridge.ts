@@ -33,7 +33,7 @@ export const MessagePayloads = {
   }),
   'runtime.loaded': z.object({ manifest: Manifest }),
   'runtime.error': z.object({ code: z.string(), message: z.string() }),
-  'app.started': Path,
+  'app.started': z.object({ path: z.string(), appBootMs: z.number().optional() }),
   'app.route': Path,
   'system.back': Empty,
   'system.navigate': Path,

@@ -1,7 +1,7 @@
 // Hand-packed .tapframe files for the runtime smoke tests (M1.3), built with @tapframe/core.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pack, type PackInput } from '@tapframe/core';
+import { injectClientHtml, pack, type PackInput } from '@tapframe/core';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 
 export const OUT = join(import.meta.dirname, '.out');
@@ -25,6 +25,7 @@ const baseManifest = (seed: PackInput['manifest']['seed']): PackInput['manifest'
   statusBar: { style: 'dark-content', background: '#ffffff' },
   shims: {},
   seed,
+  exclude: ['/settings/delete-account'],
 });
 
 const har = (entries: [string, string, string][]) =>
@@ -45,10 +46,18 @@ const har = (entries: [string, string, string][]) =>
     },
   });
 
-/** The app reports what it could and couldn't reach, then posts app.started with the results. */
-const appHtml = (checks: string) => `<!doctype html>
-<html><head><meta charset="utf-8"><script src="/__tapframe/session.js"></script></head>
-<body><h1>Smoke</h1><script>
+/**
+ * The app reports what it could and couldn't reach, then posts `smoke.results`. client.js is
+ * injected the way the build does it (core.injectClientHtml), so it sends its own `app.started`.
+ */
+const appHtml = (checks: string) =>
+  injectClientHtml(`<!doctype html>
+<html><head><meta charset="utf-8"></head>
+<body><h1>Smoke</h1>
+<div id="list" style="height:120px;overflow-y:auto"><button id="item" style="display:block;height:1200px;width:100%">item</button></div>
+<script>
+window.__clicks = 0;
+document.getElementById('item').addEventListener('click', () => window.__clicks++);
 (async () => {
   const out = {};
   const target = window.parent !== window ? window.parent : window.opener;
@@ -71,9 +80,9 @@ const appHtml = (checks: string) => `<!doctype html>
     { type: 'session.files', sessionId: 'forged_0123456789ab', manifest: {}, files: {} }, [ch.port2]);
   out.forgedStore = await new Promise((r) => { ch.port1.onmessage = (e) => r(e.data.error); });
   await new Promise((r) => setTimeout(r, 50));
-  target.postMessage({ tapframe: 1, type: 'app.started', id: 'smoke', payload: { path: location.pathname }, results: out }, '*');
+  target.postMessage({ tapframe: 1, type: 'smoke.results', id: 'smoke', payload: {}, results: out }, '*');
 })();
-</script></body></html>`;
+</script></body></html>`);
 
 const replayChecks = `
   out.replay = await status(fetch('https://api.fixture.test/hello?_=' + Date.now()));

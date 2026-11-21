@@ -143,6 +143,18 @@ describe('BridgeReply', () => {
   });
 });
 
+describe('app.started (M1.4)', () => {
+  it('accepts the app boot time, optional, and rejects a non-number', () => {
+    expect(BridgeMessage.safeParse(env('app.started', { path: '/' })).success).toBe(true);
+    expect(BridgeMessage.safeParse(env('app.started', { path: '/', appBootMs: 412 })).success).toBe(
+      true,
+    );
+    expect(
+      BridgeMessage.safeParse(env('app.started', { path: '/', appBootMs: '412' })).success,
+    ).toBe(false);
+  });
+});
+
 describe('parseBridgeData', () => {
   it('classifies messages and replies', () => {
     expect(parseBridgeData(env('toast.show', { text: 'x' }))?.kind).toBe('message');

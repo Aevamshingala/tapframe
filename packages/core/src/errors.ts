@@ -6,6 +6,7 @@ export type CoreErrorCode =
   | 'too-large'
   | 'missing-file'
   | 'unsafe-workspace'
+  | 'invalid-seed'
   // Same names as the runtime's error codes, so the CLI and runtime report alike.
   | 'integrity'
   | 'unsupported-format';

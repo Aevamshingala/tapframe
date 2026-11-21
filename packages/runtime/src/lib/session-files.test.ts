@@ -1,6 +1,9 @@
+import { CLIENT_SCRIPTS } from '@tapframe/core';
 import { Manifest } from '@tapframe/schema';
 import { describe, expect, it } from 'vitest';
 import {
+  bindSessionScript,
+  SESSION_SCRIPT_TAG,
   contentType,
   internalKey,
   isHtml,
@@ -107,6 +110,21 @@ describe('internal keys', () => {
   });
 });
 
+describe('bindSessionScript', () => {
+  it('matches the tag the build injects', () => {
+    expect(CLIENT_SCRIPTS.startsWith(SESSION_SCRIPT_TAG)).toBe(true);
+  });
+
+  it('gives session.js a per-session URL and leaves everything else alone', () => {
+    const html = `<html><head>${CLIENT_SCRIPTS}</head><body><script src="/app/x.js"></script></body></html>`;
+    expect(bindSessionScript(html, 'sess_0123456789abcdef')).toBe(
+      '<html><head><script src="/__tapframe/session.js?s=sess_0123456789abcdef"></script>' +
+        '<script src="/__tapframe/client.js"></script></head><body><script src="/app/x.js"></script></body></html>',
+    );
+    expect(bindSessionScript('<p>no client</p>', 'sess_0123456789abcdef')).toBe('<p>no client</p>');
+  });
+});
+
 describe('sessionScript', () => {
   it('assigns the boot object as JSON that cannot break out of the expression', () => {
     const boot = {
@@ -115,6 +133,7 @@ describe('sessionScript', () => {
       storage: { localStorage: { evil: '"; alert(1); "</script>' + String.fromCharCode(0x2028) } },
       device: 'pixel-8',
       platformLook: 'android',
+      playerOrigin: 'http://localhost:4280',
       timings: { unzipHashMs: 1, cacheWriteMs: 2 },
     } satisfies SessionBoot;
     const script = sessionScript(boot);

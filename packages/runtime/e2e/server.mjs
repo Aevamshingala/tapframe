@@ -6,7 +6,11 @@ import { extname, join, normalize } from 'node:path';
 import { URL } from 'node:url';
 
 const here = import.meta.dirname;
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.woff2': 'font/woff2',
+};
 
 function serveDir(root, port, headersFor) {
   createServer(async (req, res) => {

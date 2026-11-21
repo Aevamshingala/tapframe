@@ -125,6 +125,7 @@ async function load(request: LoadRequest) {
       files,
       device: request.device,
       platformLook: request.platformLook,
+      playerOrigin: replyOrigin ?? '*',
       unzipHashMs,
     },
     transfer,

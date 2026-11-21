@@ -22,6 +22,8 @@ export type SessionBoot = {
   };
   device: string;
   platformLook: PlatformLook;
+  /** Origin that sent `runtime.load` (`*` if opaque): client.js talks only to it (SEC-R5). */
+  playerOrigin: string;
   /** First-load breakdown (informational, decision 6). */
   timings: Timings;
 };
@@ -93,6 +95,21 @@ export function planSession(
     harOrigins: manifest.seed.networkPolicy === 'live' ? [] : harOrigins(har),
   };
   return { writes, storage, har: manifest.seed.networkPolicy === 'live' ? null : har, net };
+}
+
+/** The session.js tag exactly as the build injects it (`core.CLIENT_SCRIPTS`). */
+export const SESSION_SCRIPT_TAG = '<script src="/__tapframe/session.js"></script>';
+
+/**
+ * Gives the session.js tag in the app HTML a per-session URL (`?s=<sessionId>`). WebKit reuses a
+ * response for the same URL across frames loading at the same time (even with `no-store`), so two
+ * demos on one page got the same boot data. The worker still picks the session by client id;
+ * the parameter only makes the URL unique. Session ids are `[A-Za-z0-9_-]`, safe in an attribute.
+ */
+export function bindSessionScript(html: string, sessionId: string): string {
+  return html
+    .split(SESSION_SCRIPT_TAG)
+    .join(`<script src="/__tapframe/session.js?s=${sessionId}"></script>`);
 }
 
 /** `window.__tapframe_boot = {...};` The value is JSON, so it can't break out of the expression. */

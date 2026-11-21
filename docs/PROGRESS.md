@@ -6,9 +6,83 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M1.4: client.js + security decisions SEC-R1, SEC-R3 (2026-11-21)
+
+**Status:** ☑ done, approved 2026-11-21.
+
+**Requirement:** Spec › Runtime origin › Client script (all 10 responsibilities; Flutter pointer conversion stays M2.5), `size-limit` entry (≤ 15 KB gz). ROADMAP acceptance: jsdom unit tests for the global API, storage isolation, vibrate, route messages, exclude handling, player commands, look-font aliases (7 names, never `system-ui`/`sans-serif`); smoke test in the sample app. Plus the user's decisions from the M1.3 approval:
+
+- **SEC-R1:** session-level isolation for IndexedDB and cookies; names are not a security boundary on a shared origin; if one demo's JS can't be kept out of another's storage, document it and keep sensitive data off the shared origin; per-project origins before Phase 2.
+- **SEC-R3:** `tapframe build` removes Authorization, Cookie, API-key and Set-Cookie headers before packaging; detects potential secrets across URLs, headers and request/response bodies; warns without showing values.
+- Keep the Windows WebKit limitation documented; no real Safari claims; automated security tests for both; existing tests keep passing; no work outside the agreed scope.
+
+**Plan:** client.js as small, unit-tested modules (bridge, storage, routes, touch, look) wired by `installClient(win, boot)`, so jsdom tests run the same code. SEC-R3 in `core.pack`, so the build and every other packaging path get it. Prove both in the browser: E2E isolation tests in 3 browsers, including tests that pin down what is **not** guaranteed, plus mutation checks.
+
+**Files affected:**
+
+- `packages/runtime`: `src/client.ts`, `src/client/{bridge,storage,routes,touch,look,install}.ts` + `client.test.ts`, `src/lib/idb-names.ts`, `src/sw.ts` (stale-database cleanup, `session.ended`, session.js binding, `playerOrigin`), `src/runtime.ts` (`playerOrigin`), `src/lib/session-files.ts` (+ test), `tsup.config.ts` (client entry, fonts), `package.json` (client budget, dev deps), `e2e/{helpers,client.spec,isolation.spec}.ts` (new), `e2e/{fixtures,smoke.spec}.ts`, `e2e/host.html`, `e2e/server.mjs`
+- `packages/core`: `src/secrets.ts` + `secrets.test.ts` (new), `pack.ts` (`cleanSeeds`, `PackResult.secrets`), `errors.ts` (`invalid-seed`), `index.ts`
+- `packages/schema`: `bridge.ts` (`app.started.appBootMs`)
+- Spec, DECISIONS, SECURITY, ROADMAP, this file; `pnpm-lock.yaml`
+
+**Changes made:**
+
+- **client.js (4.43 kB gz / 15 kB):** frozen `window.__tapframe` (`send` resolves replies by `replyTo` or after 60 s with the schema's timeout values; `on` returns an unsubscribe); talks only to the player window at `playerOrigin` and accepts only `system.*` requests and replies from it; `navigator.vibrate` → `haptics.impact` medium; `app.route` without `/app` and `__s`, only on change; excluded routes go back + toast; `system.back/navigate/reset` (`navigate` paths checked like `startPath`); finger dot, `cursor: none`, drag-to-scroll with 6 px threshold, 0.95 momentum and click cancelling (not for Flutter); phone-feel CSS; 14 `@font-face` rules (7 aliases × latin/latin-ext) to Roboto or Inter; `app.error` (≤ 200 chars, ≤ 20 per page) and `network.miss` forwarding; `app.started { path, appBootMs }` on `load`.
+- **SEC-R1:** in-memory `localStorage`, `sessionStorage` and cookie jar (on `Document.prototype`), `cookieStore` removed; IndexedDB prefixed `tapframe:<sessionId>:` on `IDBFactory.prototype` with the prefix hidden; databases deleted on `pagehide`, before reset, by the worker on `session.ended` (sender's own session only) and by the worker's cleanup for sessions with no open page. Documented as **not** a boundary (spec, SECURITY.md SEC-R1).
+- **SEC-R3:** `core.pack` strips sensitive request/response headers and HAR cookies, then scans the HAR and storage seed; `warnings` carry one line per finding (file, entry, field, method, origin + path; token-like path segments shown as `…`), never values; `PackResult.secrets` has the structured report; a HAR that isn't JSON → `invalid-seed`.
+- **Fonts:** Roboto and Inter variable woff2 (OFL-1.1, from `@fontsource-variable` 5.3.0) copied to `dist/__tapframe/fonts/` with their licences.
+
+**Tests performed:** `pnpm lint`, `pnpm typecheck`, `pnpm test --force`, `pnpm build`, `prettier --check .`, `pnpm size`; unit tests also on Node 20.20.2; Playwright in Chromium, Firefox and WebKit (full run, two repeats, then a final run on a fresh build; WebKit isolation suite 3 more repeats); 2 mutation checks.
+
+**Test results:**
+
+| Suite                          | Result                                                                                                                |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| runtime unit                   | 200/200 (+50: client.js, idb-names, session.js binding), Node 22 and 20                                               |
+| core                           | 156/156 (+54: secrets, pack SEC-R3), Node 22 and 20                                                                   |
+| schema                         | 184/184 (+1: `app.started.appBootMs`)                                                                                 |
+| devices                        | 36/36                                                                                                                 |
+| E2E (17 tests × 3 browsers)    | 51/51 per run, 102/102 over 2 repeats; the WebKit live-cookie test is still the expected failure on Windows (SEC-R10) |
+| size                           | runtime.js + sw.js 20.07 kB / 30 kB; client.js 4.43 kB / 15 kB                                                        |
+| lint, typecheck, build, format | ✔                                                                                                                     |
+
+**Security verification:**
+
+| Check                                         | How                                                                                                                                              | Result       |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| Demo B can't read demo A's storage            | E2E: A writes localStorage, sessionStorage, a cookie and an IndexedDB value; B reads through the same APIs and the `Document.prototype` accessor | ✔ 3 browsers |
+| Cookies never reach the real jar              | E2E: `context.cookies('http://localhost:4281')` is empty after the app set a cookie                                                              | ✔ 3 browsers |
+| No IndexedDB data left after a demo goes away | E2E: A's iframe removed → A's database deleted (seen from a fresh realm)                                                                         | ✔ 3 browsers |
+| Crashed-page backstop                         | E2E: a database of a session with no page is deleted at the next runtime start; the open demo's database is kept                                 | ✔ 3 browsers |
+| Limitation stays true                         | E2E: B reads A's in-memory data via `parent.frames`, and a worker sees every session's database names (documented, not a boundary)               | ✔ 3 browsers |
+| Headers removed before packing                | Unit: the packed HAR contains none of the Authorization/Cookie/Set-Cookie/API-key values or header names                                         | ✔            |
+| Secrets detected, values never shown          | Unit: 10 kinds found across URL, query, headers, form body, JSON and base64 bodies, storage seed; no planted value in any finding or warning     | ✔            |
+| Mutation: isolation removed                   | client.js without storage isolation → 4 E2E isolation tests fail                                                                                 | ✔ caught     |
+| Mutation: `authorization` not stripped        | → 5 SEC-R3 unit tests fail                                                                                                                       | ✔ caught     |
+
+**Bugs found and fixed:**
+
+- **Cross-demo boot data in WebKit (since M1.3):** two demos on one page often got the **same** `session.js`, so demo B ran with demo A's session id, manifest and storage seed (5 of 6 runs). Cause: WebKit reuses one response for the same URL across frames loading at once, even with `no-store`; files were fine because they are looked up per request. Fix: the worker binds the tag in app HTML to `?s=<sessionId>` (SEC-C23). The M1.3 two-demo test now also checks the boot data.
+- **IndexedDB not deleted when an iframe is removed:** requests made in `pagehide` by a page being torn down were dropped. The worker now deletes the session's databases on `session.ended`.
+- **Spec and DECISIONS corruption from M1.3:** a text replacement had inserted an older copy of each file's beginning (~250 lines in the spec). Repaired; see DECISIONS "Doc repair".
+
+**Remaining issues / limitations:**
+
+- **SEC-R1 residual (accepted for Phase 1):** a demo that deliberately bypasses client.js can still reach another **open** demo's data on the shared origin. Real protection needs one origin per project before Phase 2 hosting.
+- **SEC-R3 residual:** detection is pattern-based (unknown token formats and personal data like names or emails aren't flagged); warnings don't fail the build. The CLI prints them in M1.10 (exit 2 for `invalid-seed`); `tapframe record` and docs in M3.
+- **SEC-R10 unchanged:** Playwright's WebKit on Windows ignores `credentials: 'omit'`; the test stays an expected failure.
+- **Real Safari/iOS untested (D9).** WebKit results here are Playwright WebKit on Windows only and are not a Safari compatibility claim.
+- Flutter pointer conversion is M2.5; the default sample photo (`/__tapframe/samples/`) arrives with the camera shim (M1.9); size-limit in CI is M1.6.
+
+**Approval:** ☑ approved 2026-11-21 ("storage isolation, secret sanitization, browser compatibility improvements and regression tests look good").
+
+**Commits:** M1.3 and M1.4 committed separately on 2026-11-21 (each state verified on its own before committing: M1.3 reproduces its reported results, 21/21 E2E; M1.4 51/51 E2E). The lockfile was regenerated per milestone, which dropped orphan `jsdom@30` entries left by a first install attempt.
+
+---
+
 ## M1.3: runtime assembly (2026-11-20)
 
-**Status:** ☑ checks pass. Waiting for approval, and for the security decisions SEC-R1 and SEC-R3 (SECURITY.md).
+**Status:** ☑ done, approved 2026-11-21 with the security decisions SEC-R1 and SEC-R3 (done in M1.4).
 
 **Requirement:** Spec › Runtime origin (session flow steps 1–8, service worker, routing, session.js, HTML CSP, HAR replay, cleanup > 2 h), error codes `sw-unavailable`, `integrity`, `unsupported-format`, plus the carry-ins: explicit `clients.claim()` step (S3-claim), per-phase first-load timing hooks (decision 6), `size-limit` for runtime + sw as soon as it builds. ROADMAP acceptance: a hand-packed `.tapframe` loads and renders `app/index.html` in the iframe; a tampered file posts `integrity`; a repeat visit is controlled in Firefox; `pnpm size` checks the runtime budget. The user also asked for this to be as secure as possible, since demos may show company or user data.
 
@@ -57,7 +131,7 @@ Mutation checks: (1) with `credentials: 'include'` in the worker the live test f
 - size-limit runs locally; CI wiring is M1.6.
 - Real Safari/iOS untested (D9).
 
-**Approval:** pending.
+**Approval:** ☑ approved 2026-11-21 ("test coverage, runtime optimization, browser compatibility and security improvements look good").
 
 ---
 

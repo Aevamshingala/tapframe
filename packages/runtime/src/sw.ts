@@ -15,6 +15,7 @@ import {
   type RecordedResponse,
   type ReplayCounters,
 } from './lib/har.js';
+import { dbSession, staleDatabases } from './lib/idb-names.js';
 import { SESSION_ID } from './lib/messages.js';
 import { routeRequest } from './lib/routing.js';
 import {
@@ -28,6 +29,7 @@ import {
 } from './lib/session-map.js';
 import {
   internalKey,
+  bindSessionScript,
   isHtml,
   planSession,
   sessionScript,
@@ -104,6 +106,7 @@ type StoreMessage = {
   files: Record<string, ArrayBuffer>;
   device: string;
   platformLook: PlatformLook;
+  playerOrigin: string;
   unzipHashMs: number;
 };
 
@@ -120,6 +123,8 @@ self.addEventListener('message', (e) => {
         (err) => reply({ ok: false, error: String(err) }),
       ),
     );
+  } else if (data?.type === 'session.ended') {
+    e.waitUntil(endSession(e.source));
   } else if (data?.type === 'session.files') {
     e.waitUntil(
       storeSession(e.source, data as StoreMessage).then(reply, (err) =>
@@ -173,6 +178,7 @@ async function writeSession(msg: StoreMessage) {
       storage: plan.storage,
       device: msg.device,
       platformLook: msg.platformLook,
+      playerOrigin: typeof msg.playerOrigin === 'string' ? msg.playerOrigin : '*',
       timings: {
         unzipHashMs: msg.unzipHashMs,
         cacheWriteMs: Math.round(performance.now() - started),
@@ -210,7 +216,11 @@ async function writeSession(msg: StoreMessage) {
  */
 const writing = new Set<string>();
 
-/** Deletes sessions older than 2 h, and any `tapframe-*` cache without a record that isn't being written. */
+/**
+ * Deletes sessions older than 2 h, any `tapframe-*` cache without a record that isn't being
+ * written, and the IndexedDB databases of sessions with no open page (SEC-R1 backstop for pages
+ * that closed without running client.js's own cleanup).
+ */
 async function cleanup() {
   const now = Date.now();
   const next = await updateState((s) => {
@@ -227,6 +237,43 @@ async function cleanup() {
       nets.delete(id);
     }
   }
+  await deleteStaleDatabases(next.map);
+}
+
+async function databaseNames(): Promise<string[]> {
+  if (typeof indexedDB === 'undefined' || typeof indexedDB.databases !== 'function') return [];
+  return (await indexedDB.databases()).flatMap((d) => (d.name ? [d.name] : []));
+}
+
+/** Resolves when the delete is done, or at once when blocked: it then runs after the last connection closes. */
+function deleteDatabase(name: string, waitForBlocked = false): Promise<void> {
+  return new Promise((resolve) => {
+    const req = indexedDB.deleteDatabase(name);
+    req.onsuccess = req.onerror = () => resolve();
+    if (!waitForBlocked) req.onblocked = () => resolve();
+  });
+}
+
+async function deleteStaleDatabases(map: SessionMap) {
+  const names = await databaseNames();
+  if (!names.length) return;
+  const live = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).map(
+    (c) => c.id,
+  );
+  for (const name of staleDatabases(names, map, live, writing)) await deleteDatabase(name);
+}
+
+/**
+ * A page of the session is going away (client.js, `pagehide`): delete the session's databases.
+ * The session comes from the sender's own client id, so a page can only end its own session.
+ */
+async function endSession(source: ExtendableMessageEvent['source']) {
+  if (!(source instanceof WindowClient)) return;
+  const sessionId = (await loadState()).map[source.id];
+  if (!sessionId) return;
+  const names = (await databaseNames()).filter((n) => dbSession(n) === sessionId);
+  // Wait through `blocked`: the closing page still holds connections for a moment.
+  await Promise.all(names.map((n) => deleteDatabase(n, true)));
 }
 
 // ---------- fetch ----------
@@ -283,9 +330,10 @@ async function handle(e: FetchEvent, info: Parameters<typeof routeRequest>[0]): 
       if (!isHtml(hit.headers.get('content-type'))) return withHeaders(hit);
       const net = await loadNet(sessionId!);
       const sources = connectSources(net.policy, net.harOrigins, net.liveHosts);
-      return withHeaders(hit, {
+      return withHeaders(await bindHtml(hit, sessionId!), {
         'content-security-policy': buildCsp(sources.harOrigins, sources.liveHosts),
         'referrer-policy': 'no-referrer',
+        'cache-control': 'no-store',
       });
     }
     case 'har':
@@ -410,6 +458,18 @@ function toResponse(rec: RecordedResponse): Response {
     statusText,
     headers,
   });
+}
+
+/** App HTML with its session.js tag bound to the session. Non-UTF-8 HTML is served unchanged. */
+async function bindHtml(res: Response, sessionId: string): Promise<Response> {
+  const bytes = await res.arrayBuffer();
+  let html: string;
+  try {
+    html = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new Response(bytes, { headers: res.headers });
+  }
+  return new Response(bindSessionScript(html, sessionId), { headers: res.headers });
 }
 
 function withHeaders(res: Response, extra: Record<string, string> = {}): Response {
