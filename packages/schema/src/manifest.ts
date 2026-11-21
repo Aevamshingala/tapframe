@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 export const PlatformLook = z.enum(['android', 'ios']);
 export type PlatformLook = z.infer<typeof PlatformLook>;
@@ -9,7 +9,9 @@ export type StatusBarStyle = z.infer<typeof StatusBarStyle>;
 export const NetworkPolicy = z.enum(['replay-only', 'replay-then-live', 'live']);
 export type NetworkPolicy = z.infer<typeof NetworkPolicy>;
 
-export const DEFAULT_IGNORE_PARAMS = ['_', 't', 'timestamp', 'cacheBust'];
+import { DEFAULT_IGNORE_PARAMS } from './constants.js';
+
+export { DEFAULT_IGNORE_PARAMS };
 
 // manifest.json, format 1. Objects with defaults use .prefault({}) so nested defaults apply.
 export const Manifest = z.object({

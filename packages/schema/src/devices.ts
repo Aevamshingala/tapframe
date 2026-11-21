@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { PlatformLook } from './manifest.js';
 
 const px = z.number().int().nonnegative();

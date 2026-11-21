@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { Manifest, PlatformLook } from './manifest.js';
 
 export type Envelope<T extends string, P> = {
@@ -15,12 +15,18 @@ export const REPLY_TIMEOUT_MS = 60_000;
 const Empty = z.object({});
 const Path = z.object({ path: z.string() });
 
+/**
+ * Session ids name caches and appear in URLs (`__s`), so they are long, random and URL-safe.
+ * The player generates them with `crypto.getRandomValues` (SEC-R7).
+ */
+export const SessionId = z.string().regex(/^[A-Za-z0-9_-]{16,128}$/);
+
 /** Request/event payloads, keyed by message type. */
 export const MessagePayloads = {
   'runtime.ready': z.object({ runtimeVersion: z.string() }),
   'runtime.load': z.object({
     file: z.instanceof(ArrayBuffer),
-    sessionId: z.string().min(1),
+    sessionId: SessionId,
     device: z.string(),
     platformLook: PlatformLook,
     startPath: z.string().optional(),

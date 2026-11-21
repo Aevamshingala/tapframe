@@ -6,6 +6,61 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M1.3: runtime assembly (2026-11-20)
+
+**Status:** ☑ checks pass. Waiting for approval, and for the security decisions SEC-R1 and SEC-R3 (SECURITY.md).
+
+**Requirement:** Spec › Runtime origin (session flow steps 1–8, service worker, routing, session.js, HTML CSP, HAR replay, cleanup > 2 h), error codes `sw-unavailable`, `integrity`, `unsupported-format`, plus the carry-ins: explicit `clients.claim()` step (S3-claim), per-phase first-load timing hooks (decision 6), `size-limit` for runtime + sw as soon as it builds. ROADMAP acceptance: a hand-packed `.tapframe` loads and renders `app/index.html` in the iframe; a tampered file posts `integrity`; a repeat visit is controlled in Firefox; `pnpm size` checks the runtime budget. The user also asked for this to be as secure as possible, since demos may show company or user data.
+
+**Plan:** keep `runtime.js` and `sw.js` thin glue over pure, unit-tested modules; add browser unpack (same rules as core); build with tsup as minified IIFEs; prove it end to end with Playwright in 3 browsers, with security checks as tests; record every control and open risk in SECURITY.md.
+
+**Files affected:**
+
+- `packages/runtime`: `src/runtime.ts`, `src/sw.ts`, `public/runtime.html`, `src/lib/{unpack,messages,session-files}.ts` (+ tests), `tsup.config.ts`, `tsconfig.json` + `tsconfig.sw.json` (WebWorker types), `vitest.config.ts`, `playwright.config.ts`, `e2e/{fixtures.ts,global-setup.ts,server.mjs,host.html,smoke.spec.ts}`, `package.json` (build/e2e/size scripts, size budget, deps)
+- `packages/schema`: `src/mini.ts` (+ test), `src/constants.ts`, `SessionId` in `bridge.ts` (+ tests), namespace zod imports, `./mini` export, `sideEffects: false`
+- `packages/core`: `zip.ts` exports (first entry, size constants, path safety, errors), duplicate-entry check in `unpack` (+ test)
+- Spec (session.js `timings`, worker store rules, runtime page CSP, events vs replies, zod/mini, `sessionId` format), `.gitignore`, SECURITY.md, DECISIONS.md
+
+**Changes made:**
+
+- **runtime.js:** registers `sw.js`, waits for control, then the claim step, then one reload, then `sw-unavailable`; asks the worker to clean up; posts `runtime.ready` (no data). Accepts one `runtime.load` from the parent/opener only, validates it, unpacks (`readZip` limits, path safety, `ManifestMini`, sha256 both ways), transfers the files to the worker, posts `runtime.loaded` to the loader's origin only, then `location.replace` to `/app<startPath>?__s=`. Performance marks `tapframe:unzip-hash` and `tapframe:cache-write`.
+- **sw.js:** session store (see SECURITY.md SEC-C11), session map and records persisted in `tapframe-meta` with serialized updates, cleanup of expired and orphan caches, routing via `routeRequest`, `session.js` with `timings`, app HTML with the per-policy CSP, HAR replay in order, pure live mode with `credentials: 'omit'`/`no-referrer`/`no-store`, 503 + `network.miss` (origin + path only).
+- **Size:** classic zod made runtime.js 461 KB; namespace imports + `zod/mini` brought runtime.js + sw.js to 19.6 kB gz (budget 30 kB); the budget fails at 10 kB (checked).
+
+**Tests performed:** `pnpm lint`, `pnpm typecheck` (DOM and WebWorker configs), `pnpm test --force`, `pnpm build`, `prettier --check .`, `pnpm size`, Playwright smoke in Chromium, Firefox and WebKit (full run, then every test twice), unit tests on Node 20.20.2, and two mutation checks.
+
+**Test results:**
+
+| Suite                          | Result                                                                                                                              |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| runtime unit                   | 150/150 (Node 22 and 20)                                                                                                            |
+| schema                         | 183/183 (+47: mini agreement, SessionId)                                                                                            |
+| core                           | 102/102 (Node 22 and 20)                                                                                                            |
+| devices                        | 36/36                                                                                                                               |
+| E2E smoke                      | 21/21 per run in 3 browsers, stable over 2 repeats (42/42); the WebKit live-cookie test is an expected failure on Windows (SEC-R10) |
+| size                           | 19.58 kB gz / 30 kB                                                                                                                 |
+| lint, typecheck, build, format | ✔                                                                                                                                   |
+
+E2E coverage: load + render from the session cache, storage seed and timings in `session.js`, SPA fallback, 404s, internal keys unreachable, seed files; HAR replay in order with ignoreParams; 503 miss + `network.miss` without the query; unlisted origin blocked by CSP (`connect-src` violation); a listed live host is still replayed (not fetched) in replay-only; a demo page can't create sessions (`forbidden`); live mode fetches fresh, sends no cookie and no referrer, and HAR origins are blocked; a tampered file → `integrity`; two demos on one page keep their own files; three repeat visits controlled (Firefox claim step).
+
+Mutation checks: (1) with `credentials: 'include'` in the worker the live test fails (cookie `visitor=secret` reaches the API), so the test really guards the leak; (2) a size limit of 10 kB makes `pnpm size` exit 1.
+
+**Bugs found and fixed:**
+
+- Race: two demos starting together → one runtime's cleanup deleted the other's half-written session cache → that app got a 404 (Firefox, about half the runs). Cleanup now skips sessions being written; 10/10 repeats pass.
+- WebKit on Windows sends cookies despite `credentials: 'omit'`; shown to be a browser bug (also on a plain page), logged as SEC-R10.
+
+**Remaining issues:**
+
+- Security decisions needed: SEC-R1 (isolate `indexedDB`/`document.cookie` per session in client.js, and per-tenant origins in Phase 2) and SEC-R3 (strip secrets from HAR/storage seed at build time).
+- `/__tapframe/client.js`, fonts and samples aren't in the runtime build yet (M1.4 and later); the smoke app doesn't load client.js.
+- size-limit runs locally; CI wiring is M1.6.
+- Real Safari/iOS untested (D9).
+
+**Approval:** pending.
+
+---
+
 ## M1.2: runtime pure modules (2026-11-20)
 
 **Status:** ☑ done, approved 2026-11-20.

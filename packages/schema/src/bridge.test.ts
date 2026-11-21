@@ -5,6 +5,7 @@ import {
   MESSAGE_TYPES,
   NetworkMissMessage,
   ReplyPayloads,
+  SessionId,
   TIMEOUT_REPLIES,
   parseBridgeData,
   type MessageType,
@@ -24,7 +25,7 @@ const valid: Record<MessageType, unknown> = {
   'runtime.ready': { runtimeVersion: '0.0.0' },
   'runtime.load': {
     file: new ArrayBuffer(8),
-    sessionId: 's1',
+    sessionId: 'sess_0123456789abcdef',
     device: 'pixel-8',
     platformLook: 'android',
   },
@@ -52,7 +53,7 @@ const invalid: Record<MessageType, unknown> = {
   'runtime.ready': {},
   'runtime.load': {
     file: 'not-a-buffer',
-    sessionId: 's1',
+    sessionId: 'sess_0123456789abcdef',
     device: 'pixel-8',
     platformLook: 'android',
   },
@@ -171,4 +172,21 @@ describe('NetworkMissMessage', () => {
       NetworkMissMessage.safeParse({ tapframe: 1, type: 'network.miss', payload: {} }).success,
     ).toBe(false);
   });
+});
+
+describe('SessionId', () => {
+  it.each(['sess_0123456789abcdef', 'A'.repeat(16), 'a-b_c'.repeat(4), 'x'.repeat(128)])(
+    'accepts %s',
+    (id) => expect(SessionId.safeParse(id).success).toBe(true),
+  );
+
+  it.each([
+    's1',
+    'x'.repeat(15),
+    'x'.repeat(129),
+    'has space 12345678',
+    '../../etc/passwd/xx',
+    'files%2F0123456789',
+    'abc?__s=0123456789',
+  ])('rejects %j', (id) => expect(SessionId.safeParse(id).success).toBe(false));
 });

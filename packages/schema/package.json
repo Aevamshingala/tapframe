@@ -20,18 +20,29 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./mini": {
+      "import": {
+        "types": "./dist/mini.d.ts",
+        "default": "./dist/mini.js"
+      },
+      "require": {
+        "types": "./dist/mini.d.cts",
+        "default": "./dist/mini.cjs"
+      }
     }
   },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsup src/index.ts --format esm,cjs --dts --clean",
+    "build": "tsup src/index.ts src/mini.ts --format esm,cjs --dts --clean",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint ."
   },
   "dependencies": {
     "zod": "4.6.7"
-  }
+  },
+  "sideEffects": false
 }

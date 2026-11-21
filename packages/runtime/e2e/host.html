@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Runtime smoke host</title>
+  </head>
+  <body>
+    <script>
+      // Minimal stand-in for the player (M1.5): one iframe per ?demo=, runs the runtime handshake.
+      const RUNTIME = 'http://localhost:4281';
+      window.__events = [];
+      const demos = new URLSearchParams(location.search).getAll('demo');
+
+      demos.forEach((name, index) => {
+        const frame = document.createElement('iframe');
+        frame.name = name;
+        frame.width = '412';
+        frame.height = '300';
+        frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-forms');
+        frame.src = RUNTIME + '/runtime.html?v=0.0.0';
+        document.body.append(frame);
+
+        const sessionId = [...crypto.getRandomValues(new Uint8Array(16))]
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+        addEventListener('message', async (e) => {
+          // Same checks the player makes: our own iframe, from the runtime origin.
+          if (e.source !== frame.contentWindow || e.origin !== RUNTIME) return;
+          window.__events.push({ demo: name, index, sessionId, ...e.data });
+          if (e.data.type !== 'runtime.ready') return;
+          const file = await (await fetch('/.out/' + name + '.tapframe')).arrayBuffer();
+          frame.contentWindow.postMessage(
+            {
+              tapframe: 1,
+              type: 'runtime.load',
+              id: 'load-' + index,
+              payload: { file, sessionId, device: 'pixel-8', platformLook: 'android' },
+            },
+            RUNTIME,
+            [file],
+          );
+        });
+      });
+    </script>
+  </body>
+</html>

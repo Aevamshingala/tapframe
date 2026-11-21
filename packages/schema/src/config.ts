@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { DEFAULT_IGNORE_PARAMS, NetworkPolicy, PlatformLook, StatusBarStyle } from './manifest.js';
 
 // tapframe.config.json

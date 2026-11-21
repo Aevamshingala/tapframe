@@ -8,11 +8,32 @@
     "node": ">=20"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "build": "tsup",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.sw.json",
     "test": "vitest run",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "e2e": "playwright test",
+    "size": "size-limit"
   },
   "dependencies": {
+    "@tapframe/core": "workspace:*",
     "@tapframe/schema": "workspace:*"
-  }
+  },
+  "devDependencies": {
+    "fflate": "0.8.3",
+    "@playwright/test": "1.65.1",
+    "size-limit": "14.3.0",
+    "@size-limit/file": "14.3.0"
+  },
+  "size-limit": [
+    {
+      "name": "runtime.js + sw.js",
+      "path": [
+        "dist/runtime.js",
+        "dist/sw.js"
+      ],
+      "limit": "30 KB",
+      "gzip": true
+    }
+  ]
 }

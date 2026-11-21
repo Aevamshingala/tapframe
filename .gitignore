@@ -17,3 +17,6 @@ playwright-report/
 .env
 .env.*
 .DS_Store
+
+# Generated E2E fixtures
+**/e2e/.out/

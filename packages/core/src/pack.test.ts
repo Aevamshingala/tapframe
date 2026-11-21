@@ -5,7 +5,8 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { CoreError } from './errors.js';
 import { readDirFiles } from './files.js';
-import { MAX_FILE_BYTES, pack, sha256Hex, unpack, WARN_FILE_BYTES } from './pack.js';
+import { pack, sha256Hex, unpack } from './pack.js';
+import { MAX_FILE_BYTES, WARN_FILE_BYTES } from './zip.js';
 import { files, manifest, tempDir } from './test-helpers.js';
 
 const sample = () =>
@@ -198,6 +199,38 @@ describe('unpack checks', () => {
     expect(
       codeOf(() => unpack(zipSync({ 'manifest.json': m, 'app/index.html': strToU8('x') }))),
     ).toBe('unsupported-format');
+  });
+
+  it('rejects a zip with the same path twice', () => {
+    // fflate keys are unique, so zip "app/a.js" + "app/b.js" and rename "b" to "a" in both headers.
+    const entries = unzipSync(packed());
+    const bytes = zipSync({
+      'manifest.json': entries['manifest.json']!,
+      'app/index.html': entries['app/index.html']!,
+      'app/a.js': strToU8('x'),
+      'app/b.js': strToU8('y'),
+    });
+    const view = new DataView(bytes.buffer);
+    let renamed = 0;
+    for (let at = 0; at + 46 < bytes.length; at++) {
+      const sig = view.getUint32(at, true);
+      const nameAt = sig === 0x04034b50 ? at + 30 : sig === 0x02014b50 ? at + 46 : -1;
+      if (
+        nameAt > 0 &&
+        new TextDecoder().decode(bytes.subarray(nameAt, nameAt + 8)) === 'app/b.js'
+      ) {
+        bytes[nameAt + 4] = 0x61; // 'b' → 'a'
+        renamed++;
+      }
+    }
+    expect(renamed).toBe(2);
+    try {
+      unpack(bytes);
+      expect.unreachable();
+    } catch (error) {
+      expect((error as CoreError).code).toBe('unsupported-format');
+      expect((error as CoreError).message).toMatch(/app\/a\.js appears twice/);
+    }
   });
 
   it('rejects an entry with ".." in its path', () => {

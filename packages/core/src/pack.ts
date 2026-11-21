@@ -2,17 +2,12 @@ import { createHash } from 'node:crypto';
 import { Hashes, Manifest, type ManifestInput } from '@tapframe/schema';
 import { strFromU8, strToU8, zipSync, type Zippable } from 'fflate';
 import { CoreError, integrityError, unsupportedFormat } from './errors.js';
-import { readZip } from './zip.js';
+import { firstEntryName, MAX_FILE_BYTES, readZip, WARN_FILE_BYTES } from './zip.js';
 import { assertSafePath } from './paths.js';
 
 export const MANIFEST_PATH = 'manifest.json';
 export const HASHES_PATH = 'hashes.json';
 export const ENTRY_PATH = 'app/index.html';
-
-/** Hard limit for a .tapframe file. */
-export const MAX_FILE_BYTES = 50 * 1024 * 1024;
-/** Above this size the CLI warns. */
-export const WARN_FILE_BYTES = 10 * 1024 * 1024;
 
 export type PackInput = {
   manifest: ManifestInput;
@@ -117,9 +112,12 @@ export function unpack(data: Uint8Array): UnpackResult {
   const files = new Map<string, Uint8Array>();
   let manifestBytes: Uint8Array | undefined;
   let hashesBytes: Uint8Array | undefined;
+  const seen = new Set<string>();
   for (const { name: path, data: bytes } of entries) {
     if (path.endsWith('/')) continue; // directory entry
     assertSafePath(path);
+    if (seen.has(path)) throw unsupportedFormat(`${path} appears twice.`);
+    seen.add(path);
     if (path === MANIFEST_PATH) manifestBytes = bytes;
     else if (path === HASHES_PATH) hashesBytes = bytes;
     else files.set(path, bytes);
@@ -148,16 +146,6 @@ export function unpack(data: Uint8Array): UnpackResult {
   }
 
   return { manifest: parsed.data, files, hashes };
-}
-
-/** Name of the first local file header, or undefined if the data doesn't start with one. */
-function firstEntryName(data: Uint8Array): string | undefined {
-  if (data.byteLength < 30) return undefined;
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  if (view.getUint32(0, true) !== 0x04034b50) return undefined;
-  const nameLength = view.getUint16(26, true);
-  if (30 + nameLength > data.byteLength) return undefined;
-  return strFromU8(data.subarray(30, 30 + nameLength));
 }
 
 function parseJson(bytes: Uint8Array, path: string): unknown {

@@ -3,6 +3,14 @@
 import { Inflate } from 'fflate';
 import { integrityError, unsupportedFormat } from './errors.js';
 
+export { CoreError, integrityError, unsupportedFormat, type CoreErrorCode } from './errors.js';
+export { assertSafePath } from './paths.js';
+
+/** Hard limit for a .tapframe file. */
+export const MAX_FILE_BYTES = 50 * 1024 * 1024;
+/** Above this size the CLI warns. */
+export const WARN_FILE_BYTES = 10 * 1024 * 1024;
+
 export type ZipLimits = {
   maxEntries: number;
   /** Uncompressed bytes per entry. */
@@ -150,6 +158,16 @@ function inflateEntry(entry: ZipEntryInfo, compressed: Uint8Array): Uint8Array {
   }
   if (written !== entry.size) throw lying();
   return out;
+}
+
+/** Name of the first local file header, or undefined if the data doesn't start with one. */
+export function firstEntryName(data: Uint8Array): string | undefined {
+  if (data.byteLength < 30) return undefined;
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  if (view.getUint32(0, true) !== LOCAL_SIG) return undefined;
+  const nameLength = view.getUint16(26, true);
+  if (30 + nameLength > data.byteLength) return undefined;
+  return decoder.decode(data.subarray(30, 30 + nameLength));
 }
 
 function findEocd(view: DataView): number {

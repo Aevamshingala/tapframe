@@ -162,14 +162,19 @@ describe('unpack uses the checked reader', () => {
 });
 
 describe('zip module is safe for the browser runtime', () => {
-  it('imports only fflate and the error module, which imports nothing', () => {
+  it('imports only fflate, errors and paths, which import nothing from Node', () => {
     const imports = (file: string) =>
       [
         ...readFileSync(new URL(file, import.meta.url), 'utf8').matchAll(
-          /^import .* from '([^']+)'/gm,
+          /^(?:import|export) [^;]* from '([^']+)'/gm,
         ),
       ].map((m) => m[1]);
-    expect(imports('./zip.ts')).toEqual(['fflate', './errors.js']);
+    expect([...new Set(imports('./zip.ts'))].sort()).toEqual([
+      './errors.js',
+      './paths.js',
+      'fflate',
+    ]);
     expect(imports('./errors.ts')).toEqual([]);
+    expect(imports('./paths.ts')).toEqual(['./errors.js']);
   });
 });
