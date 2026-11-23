@@ -22,7 +22,7 @@ export type Bridge = {
 };
 
 /**
- * `target` is the player window (parent, or opener in the new-tab fallback). Messages go only to
+ * `target` is the parent window (the player, or the tab shell in the new-tab fallback). Messages go only to
  * `targetOrigin` (the origin that loaded this session, SEC-R5) and are accepted only from `target`
  * at that origin. Incoming requests must be `system.*`; replies are matched only by `replyTo`.
  */

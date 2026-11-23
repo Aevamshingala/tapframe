@@ -1,10 +1,12 @@
 // runtime.js: spec › Runtime origin › Session flow, steps 2–8.
 import { envelope, parseLoadRequest, startUrl, type LoadRequest } from './lib/messages.js';
+import { runTabShell } from './lib/tab-shell.js';
 import { toRuntimeError, unpackSession, type RuntimeErrorCode } from './lib/unpack.js';
 
 declare const __RUNTIME_VERSION__: string;
 
-const parentWindow: Window | null = window.parent !== window ? window.parent : window.opener;
+/** The player. A top-level runtime page never talks to `window.opener` (SEC-R11): it is a tab shell. */
+const parentWindow: Window | null = window.parent !== window ? window.parent : null;
 const params = new URLSearchParams(location.search);
 /** Origin of the page that sent `runtime.load`; replies with data go only there (SEC-R5). */
 let replyOrigin: string | undefined;
@@ -50,6 +52,11 @@ function askWorker<T>(message: unknown, transfer: Transferable[] = [], ms = 30_0
 
 async function start() {
   if (!parentWindow) {
+    if (window.opener) {
+      // New-tab fallback: this tab hosts the runtime in a frame, relayed over a MessagePort.
+      runTabShell(window, `/runtime.html?v=${encodeURIComponent(params.get('v') ?? '')}`);
+      return;
+    }
     document.body.textContent = 'This page runs Tapframe demos inside a player.';
     return;
   }

@@ -1,0 +1,13 @@
+<!doctype html>
+<!-- Served by the :4284 E2E runtime instead of runtime.html when the player page frames it. -->
+<script>
+  parent.postMessage(
+    {
+      tapframe: 1,
+      type: 'runtime.error',
+      id: 'blocked',
+      payload: { code: 'sw-unavailable', message: 'Service workers are blocked in frames (E2E).' },
+    },
+    '*',
+  );
+</script>

@@ -31,6 +31,8 @@ const valid: Record<MessageType, unknown> = {
   },
   'runtime.loaded': { manifest: minimalManifest() },
   'runtime.error': { code: 'integrity', message: 'Hash mismatch' },
+  'runtime.connect': { camera: true },
+  'runtime.close': {},
   'app.started': { path: '/' },
   'app.route': { path: '/details' },
   'system.back': {},
@@ -59,6 +61,8 @@ const invalid: Record<MessageType, unknown> = {
   },
   'runtime.loaded': { manifest: { format: 2 } },
   'runtime.error': { code: 'integrity' },
+  'runtime.connect': { camera: 'yes' },
+  'runtime.close': null,
   'app.started': {},
   'app.route': { path: 5 },
   'system.back': null,
@@ -77,8 +81,8 @@ const invalid: Record<MessageType, unknown> = {
 };
 
 describe('BridgeMessage', () => {
-  it('covers exactly the 19 message types in the spec table', () => {
-    expect(MESSAGE_TYPES).toHaveLength(19);
+  it('covers exactly the 21 message types in the spec table', () => {
+    expect(MESSAGE_TYPES).toHaveLength(21);
   });
 
   it.each(MESSAGE_TYPES)('accepts a valid %s envelope', (type) => {

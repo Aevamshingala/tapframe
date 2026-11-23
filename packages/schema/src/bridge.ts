@@ -33,6 +33,10 @@ export const MessagePayloads = {
   }),
   'runtime.loaded': z.object({ manifest: Manifest }),
   'runtime.error': z.object({ code: z.string(), message: z.string() }),
+  /** New-tab fallback only (SEC-R11): tab → player hello `{}`; player → tab with a MessagePort. */
+  'runtime.connect': z.object({ camera: z.boolean().optional() }),
+  /** New-tab fallback only: player → tab shell, the demo stopped (the tab closes itself). */
+  'runtime.close': Empty,
   'app.started': z.object({ path: z.string(), appBootMs: z.number().optional() }),
   'app.route': Path,
   'system.back': Empty,
@@ -81,6 +85,8 @@ export const BridgeMessage = z.discriminatedUnion('type', [
   msg('runtime.load'),
   msg('runtime.loaded'),
   msg('runtime.error'),
+  msg('runtime.connect'),
+  msg('runtime.close'),
   msg('app.started'),
   msg('app.route'),
   msg('system.back'),

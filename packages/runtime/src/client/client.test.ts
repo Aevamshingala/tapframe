@@ -552,7 +552,7 @@ describe('installClient', () => {
     const d = dom();
     const win = winOf(d);
     const player = { postMessage: vi.fn() };
-    Object.defineProperty(win, 'opener', { value: player }); // top-level: opener is the player
+    Object.defineProperty(win, 'parent', { value: player }); // framed: the parent is the player
     const api = installClient(win, b ?? undefined);
     const sent = () =>
       player.postMessage.mock.calls.map(([m, origin]) => {
@@ -569,6 +569,14 @@ describe('installClient', () => {
     expect(api.manifest).toBe(manifest);
     expect(Object.isFrozen(api)).toBe(true);
     expect(() => Object.defineProperty(win, '__tapframe', { value: 1 })).toThrow();
+  });
+
+  it('never talks to window.opener: a top-level page sends nothing (SEC-R11)', () => {
+    const win = winOf(dom());
+    const opener = { postMessage: vi.fn() };
+    Object.defineProperty(win, 'opener', { value: opener });
+    void installClient(win, boot).send('toast.show', { text: 'x' });
+    expect(opener.postMessage).not.toHaveBeenCalled();
   });
 
   it('seeds the isolated localStorage from the boot data', () => {

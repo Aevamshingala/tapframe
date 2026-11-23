@@ -6,6 +6,75 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M1.5: player `<tap-frame>` (2026-11-21)
+
+**Status:** ☑ approved 2026-11-23, with decisions M1.5-a, M1.5-b and M1.5-h implemented (see "Approval decisions" below).
+
+**Requirement:** Spec › Player package (element, attributes, JavaScript API, lifecycle, acting out bridge messages, status and bottom bars, scaling, controls, styling hooks, error codes), ESM + IIFE builds, `size-limit` entry. ROADMAP acceptance: unit tests for scaling math, attribute parsing, state machine, clock `HH:MM`, wrong source/origin rejected, same-origin runtime refused; the sample file plays in the playground; ≤ 40 KB gz. The user's instructions: follow the spec and roadmap strictly, no unnecessary dependencies, features or architecture changes; modular, lightweight, secure, thoroughly tested. Out of scope by ROADMAP: phone/tablet overlay (M3.1), visual tests (M1.13), analytics forwarding (Phase 2).
+
+**Before M1.5:** M1.3 and M1.4 committed separately (`053fcf2`, `2cf0949`), each state built and tested on its own first; clean tree, no stashes, no CRLF, no build output in git.
+
+**Plan:** pure modules for every decision (attributes, geometry/scaling, state machine, clock, bridge validation, fetch with progress, error texts), the drawn system UI in its own module, and one element class that wires them. No new external dependencies: `@tapframe/devices` is bundled; payloads are checked by hand-written validators with an agreement test against the schema. Prove it in jsdom and in 3 real browsers against the real runtime.
+
+**Files affected:** `packages/player`: `src/index.ts`, `src/element.ts`, `src/lib/{attributes,geometry,state,clock,bridge,load,errors}.ts`, `src/ui/{styles,icons,system}.ts`, `src/lib/lib.test.ts`, `src/element.test.ts`, `e2e/{fixtures.ts,global-setup.ts,server.mjs,player.spec.ts,pages/players.html}`, `package.json`, `tsup.config.ts`, `tsconfig.json`, `vitest.config.ts`, `playwright.config.ts`; `pnpm-lock.yaml` (importer only); spec (Player section clarifications); DECISIONS, SECURITY, ROADMAP, this file.
+
+**Changes made:**
+
+- **Element:** shadow DOM with stage, frame SVG, screen (status bar with `HH:MM` clock ticking on the minute, signal/wifi/battery, location and vibration icons; viewport; bottom bar pill), poster with play button and progress ring, error/ended card, controls. Attributes: `src`, `device`, `color`, `autoplay` (visible via IntersectionObserver at 30 %, click, off), `controls`, `poster`, `scale`, `theme`, `start-path`, `runtime-origin` (`api-origin` is Phase 2: hosted ids show `unsupported-src`).
+- **Lifecycle:** fetch with streamed progress (50 MB limit by header and by bytes) → iframe created on play with the exact sandbox, never moved → `runtime.ready` (10 s) → `runtime.load` with a copy of the file and a new random session id, posted only to the runtime origin → `runtime.loaded` (20 s) → manifest applied (device, status bar colours, name) → `ready` + `start`. Session timer from `session.maxMinutes` ("Demo ended · Restart", `end` reason `timeout`), `__testSessionMs` for local runtimes only.
+- **API:** `ready`, `start()`, `restart()` (`system.reset`, wait 3 s for `runtime.ready`, else a new iframe; then a new session), `stop()` (`end` reason `user`), `navigate()`, `setDevice()`, `state`; events `ready`, `start`, `screen`, `end`, `error`.
+- **Acting out:** haptics shake the stage 200 ms (reduced motion → vibration icon 600 ms); notification banner (look-specific, 4 s, tap to dismiss); share sheet (Copy link / Close); purchase sheet (spinner 1 s, check, `purchased`); biometric dialog (fingerprint for Android, face for iOS); camera shutter flash 150 ms then `{ ok: true }`; toast 2.5 s; location icon; `app.started`/`app.route` → `screen`.
+- **Scaling and controls:** ResizeObserver `fit` scaling (also by height in full screen) or a fixed scale; restart, back, rotate (iframe sizes swap in place), device menu (presets + "No frame"), fullscreen; real labelled buttons.
+- **Errors:** `fetch-failed` (Retry), `too-large`, `runtime-timeout` (Retry), `sw-unavailable` (Open demo in a new tab), `integrity`, `unsupported-format`, `unsupported-src`, `same-origin-runtime` (console error, nothing fetched).
+- **Builds:** ESM `dist/index.js` + types and IIFE `dist/player.js` (12.11 kB gz / 40 kB), define guard.
+
+**Tests performed:** `pnpm lint`, `pnpm typecheck`, `pnpm test --force`, `pnpm build`, `prettier --check .`, `pnpm size`; player unit tests on Node 20.20.2; player E2E in Chromium, Firefox and WebKit (full run, then 2 repeats, then a final run on a fresh build); runtime E2E as a regression check; 1 mutation check.
+
+**Test results:**
+
+| Suite                          | Result                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------ |
+| player unit                    | 50/50 (30 pure-module tests, 20 element tests in jsdom), Node 22 and 20                    |
+| player E2E (19 tests × 3)      | 57/57 per run; 114/114 over 2 repeats; final run 57/57                                     |
+| runtime E2E (regression)       | 51/51; the WebKit live-cookie test is still the expected failure on Windows (SEC-R10)      |
+| other unit suites              | runtime 200, core 156, schema 184, devices 36 (unchanged)                                  |
+| size                           | player.js 12.11 kB / 40 kB; runtime.js + sw.js 20.07 kB / 30 kB; client.js 4.43 kB / 15 kB |
+| lint, typecheck, build, format | ✔                                                                                          |
+
+E2E coverage: the sample file plays in `apps/playground`; poster → ready/start/screen events, status bar colours, sandbox and title; haptics (stage `shaking`), notification banner, toast, location icon, camera; share (dismissed and shared), purchase (purchased), biometric (true); routing with screen events for both screens and the back control; excluded route toast; restart resets storage to the seed; session timer (`__testSessionMs` = 3000) → "Demo ended" + `end` timeout, then Restart; two players keep their own state; rotate, device menu and `setDevice` resize in place without reloading; fit scaling; labelled, keyboard-focusable controls; `stop()`; forged messages from the host page ignored; errors `integrity`, `fetch-failed` (+ Retry), `unsupported-src`, `same-origin-runtime` (console error, no iframe), `runtime-timeout` (10 s).
+
+**Security verification:** messages accepted only from the player's own iframe at the runtime origin, with valid payloads (unit + E2E forged message); everything posted with the runtime origin as target; session ids 128-bit random; same-origin runtime refused before any fetch; demo strings rendered as text (an `<img onerror>` toast stays text), remote notification icons never loaded. Mutation check: dropping the origin check makes 2 unit tests fail. SECURITY.md: SEC-C24…C27, SEC-R5 and SEC-R7 closed, new SEC-R11.
+
+**Bugs found and fixed:** `__testSessionMs` set before `player.js` loaded was wiped when the element upgraded (class-field initializer); found by E2E, fixed and unit-tested.
+
+**Approval decisions (2026-11-23):** the user approved M1.5 subject to three decisions, implemented before the commit.
+
+- **M1.5-h / SEC-R11, Option 2 (secure new-tab fallback):** `runtime.html` opened as a top-level tab is a **tab shell** (`runtime/src/lib/tab-shell.ts`): it says `runtime.connect` to its opener, takes the `MessagePort` the player answers with, sets `window.opener = null`, and only then starts the normal runtime in a same-origin sandboxed iframe, relaying between the port and that frame. The player posts to the tab's window only that once, then uses the port only; `stop()` and the session timer send `runtime.close` and the tab closes itself (Chromium and WebKit refuse `popup.close()` from the host once the opener is severed; found by E2E). runtime.js and client.js no longer fall back to `window.opener`; `runtime.html` CSP gains `frame-src 'self'`. Refuses to run if the opener can't be nulled; not offered without `MessageChannel`. Bug fixed on the way: the old `#openNewTab` took its token before `#teardown()` bumped it, so the fallback could never reach `running`.
+- **M1.5-b, Option 1:** the player reads `manifest.json` from the downloaded file before creating the iframe (`player/src/lib/manifest.ts`: central directory by hand, stored or `DecompressionStream('deflate-raw')`, 256 KB cap) and adds `allow="camera"` only when the camera shim has `options.webcam === true`. No player attribute. The tab shell gets the same decision in `runtime.connect`.
+- **M1.5-a:** `nav` attribute, `gesture` (default) or `three-button` (Android look only): a 48 px bar with back (`system.back`), home (`system.navigate` to `start-path` or the manifest `startPath`) and an inert recents button; the iframe is 32 px shorter. No manifest change.
+
+**Files affected by the decisions:** player `src/element.ts`, `src/lib/{attributes,bridge,manifest}.ts`, `src/ui/{icons,styles}.ts`, tests `src/element.test.ts`, `src/lib/{lib,manifest}.test.ts`, E2E `e2e/{fixtures.ts,server.mjs,player.spec.ts,pages/players.html,pages/sw-blocked.html}`; runtime `src/runtime.ts`, `src/lib/tab-shell.ts` (+ test), `src/client/{install,bridge}.ts`, `src/client/client.test.ts`, `public/runtime.html`; schema `src/bridge.ts` (+ test); spec; DECISIONS, SECURITY, ROADMAP, this file.
+
+**Tests after the decisions:** `pnpm -r lint`, `pnpm -r typecheck`, `pnpm build`, `pnpm -r test`, `prettier`, `pnpm size`; player E2E and runtime E2E in Chromium, Firefox and WebKit; 1 mutation check.
+
+| Suite                          | Result                                                                                                                                        |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| player unit                    | 70/70 (lib 32 incl. `nav` and port parsing, manifest reader 7, element 31 incl. nav 3, camera 2, new tab 6)                                   |
+| player E2E (23 tests × 3)      | 69/69: + webcam `allow="camera"`, + `nav=three-button`, + new tab (bridge both ways, restart, close), + new tab attack (opener, named window) |
+| runtime unit                   | 211/211 (+10 tab shell, +1 client never talks to `opener`)                                                                                    |
+| runtime E2E (regression)       | 51/51 (the WebKit live-cookie test stays `test.fail`, SEC-R10)                                                                                |
+| other unit suites              | schema 188 (21 message types), core 156, devices 36                                                                                           |
+| size                           | player.js 13.42 kB / 40 kB (was 12.11); runtime.js + sw.js 20.75 kB / 30 kB (was 20.07); client.js 4.43 kB / 15 kB                            |
+| lint, typecheck, build, format | ✔                                                                                                                                             |
+
+**Security verification of the decisions:** in all 3 browsers the tab shell and the app frame see `window.opener`, `top.opener` and `parent.opener` as `null`; demo code assigning `opener.location` does nothing and the host URL is unchanged; `window.open('', <host window name>)` from the demo opens a fresh window, not the host; the player ignores window messages from the tab after connecting and checks port messages like any other. Mutation check: not nulling the opener fails 7 tab-shell unit tests. SECURITY.md: SEC-R11 closed, SEC-C28 and SEC-C29 added, SEC-C24 updated.
+
+**Remaining limitations:** no test browser blocks service workers in frames on its own, so E2E forces `sw-unavailable` with a test runtime origin (:4284) that answers the framed `runtime.html` with that error; in the new tab the player's sheets, banners and toasts are still drawn on the host page, out of the visitor's sight (replies time out as dismissed/cancelled after 60 s), as before; the tab stays in the host's browsing context group (inherent to `window.open` without `noopener`); phone/tablet overlay is M3.1; visual tests are M1.13; real Safari/iOS untested (D9), WebKit results are Playwright WebKit on Windows only; size-limit in CI is M1.6; `tapframe preview` (M1.11) will serve the playground the way the E2E server does now.
+
+**Approval:** approved by the user on 2026-11-23 (with decisions M1.5-a, M1.5-b, M1.5-h).
+
+---
+
 ## M1.4: client.js + security decisions SEC-R1, SEC-R3 (2026-11-21)
 
 **Status:** ☑ done, approved 2026-11-21.

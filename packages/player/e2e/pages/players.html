@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Player E2E host</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 8px;
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+      }
+      tap-frame {
+        width: 380px;
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      // ?src=&runtime=&controls=&device=&autoplay=&start-path=&nav=&sessionMs=&count=2 — every player event is logged.
+      const q = new URLSearchParams(location.search);
+      window.__events = [];
+      const count = Number(q.get('count') || 1);
+      for (let i = 0; i < count; i++) {
+        const p = document.createElement('tap-frame');
+        p.id = 'p' + i;
+        p.setAttribute('src', q.get('src') || '/.out/demo.tapframe');
+        p.setAttribute('runtime-origin', q.get('runtime') || 'http://localhost:4281');
+        for (const name of [
+          'controls',
+          'device',
+          'autoplay',
+          'start-path',
+          'color',
+          'scale',
+          'nav',
+        ])
+          if (q.has(name)) p.setAttribute(name, q.get(name));
+        if (q.has('sessionMs')) p.__testSessionMs = Number(q.get('sessionMs'));
+        for (const type of ['ready', 'start', 'screen', 'end', 'error'])
+          p.addEventListener(type, (e) =>
+            window.__events.push({ player: p.id, type, detail: e.detail }),
+          );
+        document.body.append(p);
+      }
+    </script>
+    <script src="/player.js"></script>
+  </body>
+</html>

@@ -27,7 +27,8 @@ const MAX_ERRORS = 20;
 const MAX_ERROR_LENGTH = 200;
 
 export function installClient(win: Window, boot: ClientBoot | undefined): TapframeGlobal {
-  const target = win.parent !== win ? win.parent : (win.opener as Window | null);
+  // Only the parent: in the new-tab fallback that is the tab shell, never `window.opener` (SEC-R11).
+  const target = win.parent !== win ? win.parent : null;
   // No boot data means this page isn't a session: still isolate storage, but talk to nobody.
   const bridge = createBridge(boot ? target : null, boot?.playerOrigin ?? '*');
   win.addEventListener('message', (e) => bridge.receive(e));
