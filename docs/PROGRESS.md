@@ -6,6 +6,50 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M1.7: CLI skeleton (2026-11-23)
+
+**Status:** ☑ approved 2026-11-23, with decisions M1.7-a and M1.7-b.
+
+**Requirement:** ROADMAP M1.7: arg parsing, exit codes, logger/spinner, `--version`, `--help`, `init`. Acceptance: `init` writes the config, refuses to overwrite without `--force`, appends `.gitignore` entries once; invalid args exit 2 with field path + fix; prints `CONFIG_DEFAULTS_NOTICE` when no config exists and each unknown-key warning. Spec › CLI package (Commands, Exit codes), Tech stack (citty, picocolors + a tiny spinner), rule 8 (plain English with a fix).
+
+**Plan:** citty (D1) defines the commands and renders usage; a small `run(argv, io)` does the dispatch so every outcome maps to a spec exit code (citty's `runMain` always exits 1 and doesn't reject unknown options). Streams, cwd and env are injected so everything is tested in-process. No adapter code: `init`'s framework detection takes detectors, which the adapters provide from M1.8.
+
+**Files affected:** `packages/cli`: `src/{bin,index,cli,errors,logger,args,config,gitignore}.ts`, `src/commands/init.ts`, `src/cli.test.ts`, `package.json` (bin, exports, build/test scripts, dependencies), `tsup.config.ts`, `vitest.config.ts`; `pnpm-lock.yaml`; DECISIONS, SECURITY, ROADMAP, this file.
+
+**Changes made:**
+
+- **Dispatch and exit codes:** `--version`/`-v`, `--help`/`-h` (root or per command, never runs the command), no command → usage + exit 2, unknown command → exit 2 listing the commands. `CliError(exitCode, message, fix, details)`; `CoreError` `invalid-config`/`invalid-seed` → 2; anything else → 10, "Something went wrong" + a fix, stack only with `--verbose`.
+- **Argument checks:** unknown options, stray positionals, a string option without a value, a value on a switch → exit 2 as `--flag: problem` + `Fix:`. `--device` must be a preset key, `--look` `android` or `ios`.
+- **Logger and spinner:** results on stdout, warnings and errors on stderr; errors list each detail and the fix. Colour only on a TTY (NO_COLOR, TERM=dumb off; FORCE_COLOR on); citty's usage text is stripped of colour too. The spinner animates only on a TTY outside CI, otherwise prints plain lines.
+- **`init`:** asks the detectors in order and reports the first match; with no detectors yet (M1.7-a) it warns that framework detection isn't available yet, with detectors and no match it warns that no project was found; writes `tapframe.config.json` (`device`, `look`, `startPath`) with an exclusive create, so an existing config is never replaced without `--force`; appends `.tapframe/` and `dist/*.tapframe` to `.gitignore` once (equivalent spellings count, CRLF kept, file created if missing).
+- **Config loading for later commands:** `loadProjectConfig` prints `CONFIG_DEFAULTS_NOTICE` without a config and one warning per unknown key.
+- **Build:** `dist/bin.js` (the `tapframe` binary, shebang) and `dist/index.js` + types; dependencies stay external.
+
+**Tests performed:** `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test`, `prettier --check .`, `pnpm size`; CLI unit tests (in-process, real temp folders); the built binary run by hand (`--version`, `--help`, `init` variants, errors); 1 mutation check.
+
+**Test results:**
+
+| Suite                                | Result                                                                                                                                               |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CLI unit                             | 34/34: version/help 3, invalid args 11, init 8, config loading 3, exit-code mapping 1, arg helpers 2, .gitignore 2, logger 4                         |
+| other unit suites                    | core 156, schema 188, devices 36, runtime 211, player 70 (unchanged)                                                                                 |
+| built binary                         | `--version` 0; `--help`, `init --help` 0, plain text in a pipe; `init` 0; again 2; `--force` 0; `--colour`, `--device nope`, `build`, no command → 2 |
+| mutation                             | `init` always overwriting → the "refuses to overwrite" test fails                                                                                    |
+| lint, typecheck, build, format, size | ✔                                                                                                                                                    |
+
+**Security checklist:** (1) writes only `tapframe.config.json` and `.gitignore` in the current folder, both required by the spec; the config with an exclusive create unless `--force`; `.gitignore` only appended. (2) Reads argv (validated) and `.gitignore`; config loading uses core's validated `loadConfig`. (3) No network, no postMessage. (4) Nothing outside the project folder. (5) Errors print messages, not file contents; stacks only with `--verbose`. (6) New dependencies `citty@0.2.2` (MIT) and `picocolors@1.1.1` (ISC): exact versions, both chosen by the spec (D1, Tech stack), no dependencies of their own, no install scripts.
+
+**Decisions (approved 2026-11-23):**
+
+- **M1.7-a:** keep the M1.7 behaviour: `init` warns clearly that framework detection isn't available yet and still writes the config. Expo detection comes in M1.8. (On approval the "no project found" wording was replaced, for the no-detector case, by "Framework detection isn't available yet, so the project type wasn't checked."; +1 test.)
+- **M1.7-b:** an existing config → exit 2; neither the config nor `.gitignore` is changed unless `--force` is passed (verified with the built binary: `.gitignore` byte-identical after the refused run).
+
+**Remaining limitations:** `doctor`, `build`, `preview`, `serve-runtime` come in M1.8–M1.11 (the config loader is ready for them); `init` writes the commonly edited fields (`device`, `look`, `startPath`), not every default; CoreError codes other than `invalid-config`/`invalid-seed` map to 10 until `build` (M1.10) gives them their codes; the citty usage line reads `tapframe [OPTIONS] init` (citty's format).
+
+**Approval:** approved by the user on 2026-11-23 (with M1.7-a, M1.7-b).
+
+---
+
 ## M1.6: `size-limit` in CI (2026-11-23)
 
 **Status:** ☑ approved 2026-11-23.

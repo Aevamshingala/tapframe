@@ -1,0 +1,116 @@
+// The `tapframe` command. citty defines the commands and renders usage; this file does the
+// dispatch so every outcome maps to a spec exit code (citty's runMain always exits 1).
+import { stripVTControlCharacters } from 'node:util';
+import { defineCommand, renderUsage, runCommand, type ArgsDef, type CommandDef } from 'citty';
+import { checkArgs, GLOBAL_ARGS, parseDevice, parseLook } from './args.js';
+import { runInit, type Detector } from './commands/init.js';
+import { CliError, EXIT, toCliError, type ExitCode } from './errors.js';
+import { colorEnabled, createLogger, type Io, type Logger } from './logger.js';
+
+declare const __CLI_VERSION__: string;
+export const CLI_VERSION = typeof __CLI_VERSION__ === 'string' ? __CLI_VERSION__ : '0.0.0';
+
+export type RunOptions = {
+  /** Framework detectors for `init`, in order (wired to the adapters from M1.8). */
+  detectors?: readonly Detector[];
+};
+
+const initArgs = {
+  force: { type: 'boolean', description: 'Replace an existing tapframe.config.json' },
+  device: { type: 'string', description: 'Device preset, e.g. pixel-8', valueHint: 'key' },
+  look: { type: 'string', description: 'Platform look: android or ios', valueHint: 'look' },
+  ...GLOBAL_ARGS,
+} as const satisfies ArgsDef;
+
+/** citty's generics don't unify across commands with different args; usage and dispatch don't need them. */
+const loose = (c: unknown) => c as CommandDef<ArgsDef>;
+
+function commands(io: Io, log: () => Logger, opts: RunOptions) {
+  return {
+    init: defineCommand({
+      meta: {
+        name: 'init',
+        description: 'Write tapframe.config.json and add the build folders to .gitignore',
+      },
+      args: initArgs,
+      async run({ args }) {
+        await runInit(
+          {
+            projectDir: io.cwd,
+            force: args.force === true,
+            ...(args.device !== undefined ? { device: parseDevice(args.device) } : {}),
+            ...(args.look !== undefined ? { look: parseLook(args.look) } : {}),
+            ...(opts.detectors ? { detectors: opts.detectors } : {}),
+          },
+          log(),
+        );
+      },
+    }),
+  };
+}
+
+/** Runs the CLI with `argv` (without node and the script) and returns the exit code. */
+export async function run(
+  argv: readonly string[],
+  io: Io,
+  opts: RunOptions = {},
+): Promise<ExitCode> {
+  const verbose = argv.includes('--verbose');
+  const log = createLogger(io, { verbose });
+  const subCommands = commands(io, () => log, opts);
+  const root = defineCommand({
+    meta: {
+      name: 'tapframe',
+      version: CLI_VERSION,
+      description:
+        'Build your app into a .tapframe file and play it in a phone frame on any web page.',
+    },
+    args: GLOBAL_ARGS,
+    subCommands,
+  });
+
+  // citty colours its usage text unconditionally; keep it plain for pipes, CI and NO_COLOR.
+  const usage = async (cmd: unknown, parent?: unknown) => {
+    const text = await renderUsage(loose(cmd), parent === undefined ? undefined : loose(parent));
+    return `${colorEnabled(io.stdout, io.env) ? text : stripVTControlCharacters(text)}\n`;
+  };
+  const name = argv.find((a) => !a.startsWith('-'));
+  const command = name !== undefined ? subCommands[name as keyof typeof subCommands] : undefined;
+  try {
+    if (argv.includes('--help') || argv.includes('-h')) {
+      io.stdout.write(await usage(command ?? root, command ? root : undefined));
+      return EXIT.ok;
+    }
+    if (argv.length === 1 && (argv[0] === '--version' || argv[0] === '-v')) {
+      io.stdout.write(`${CLI_VERSION}\n`);
+      return EXIT.ok;
+    }
+    if (name === undefined) {
+      io.stdout.write(await usage(root));
+      throw new CliError(
+        EXIT.invalid,
+        'No command given.',
+        'Run tapframe --help to see the commands.',
+      );
+    }
+    if (!command) {
+      throw new CliError(
+        EXIT.invalid,
+        `'${name}' isn't a tapframe command.`,
+        `Use one of: ${Object.keys(subCommands).join(', ')}. Run tapframe --help for details.`,
+      );
+    }
+    const index = argv.indexOf(name);
+    const before = argv.slice(0, index);
+    const rest = argv.slice(index + 1);
+    checkArgs('', before, GLOBAL_ARGS);
+    checkArgs(name, rest, command.args as ArgsDef);
+    await runCommand(loose(command), { rawArgs: rest });
+    return EXIT.ok;
+  } catch (thrown) {
+    const { error, unexpected } = toCliError(thrown);
+    log.error(error.message, error.fix, error.details);
+    if (unexpected && verbose && unexpected.stack) log.debug(unexpected.stack);
+    return error.exitCode;
+  }
+}
