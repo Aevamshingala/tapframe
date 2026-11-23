@@ -6,6 +6,34 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M1.6: `size-limit` in CI (2026-11-23)
+
+**Status:** ☑ approved 2026-11-23.
+
+**Requirement:** ROADMAP M1.6: `size-limit` wired into CI (entries already added in M1.3–M1.5). Acceptance: CI fails when a budget is exceeded, verified by a temporary oversize check. Spec › Size budgets: player.js ≤ 40 KB, runtime.js + sw.js ≤ 30 KB, client.js ≤ 15 KB gzipped.
+
+**Plan:** one CI step, `pnpm size`, after `pnpm build` (turbo's `size` task already depends on `build`). No new dependencies or config.
+
+**Files affected:** `.github/workflows/ci.yml`; ROADMAP, DECISIONS, SECURITY, this file.
+
+**Changes made:** `- run: pnpm size` after `pnpm build` in the `check` job (ubuntu-latest and windows-latest).
+
+**Tests performed:** `pnpm size` with the real budgets; temporary oversize check (player.js limit set to 1 KB, then restored); `prettier --check .`.
+
+**Test results:**
+
+| Check                       | Result                                                                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm size`, real budgets   | exit 0: player.js 13.44 kB / 40 kB; runtime.js + sw.js 20.81 kB / 30 kB; client.js 4.43 kB / 15 kB                        |
+| `pnpm size`, player.js 1 KB | exit 1: "Package size limit has exceeded by 12.44 kB"; turbo reports `@tapframe/player#size` failed, so the CI step fails |
+| restored                    | exit 0; `packages/player/package.json` unchanged                                                                          |
+
+**Remaining limitations:** the workflow has not run on GitHub yet (D4: no remote); the oversize check was run locally with the same command the CI step runs.
+
+**Approval:** approved by the user on 2026-11-23.
+
+---
+
 ## M1.5: player `<tap-frame>` (2026-11-21)
 
 **Status:** ☑ approved 2026-11-23, with decisions M1.5-a, M1.5-b and M1.5-h implemented (see "Approval decisions" below).

@@ -28,4 +28,6 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # Size budgets (spec › Size budgets): fails the job when a gzipped bundle is over its limit.
+      - run: pnpm size
       - run: pnpm format:check
