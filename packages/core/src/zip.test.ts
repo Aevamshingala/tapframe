@@ -86,7 +86,8 @@ describe('readZip', () => {
     const data = zipSync(entries);
     expect(codeOf(() => readZipDirectory(data))).toBe('integrity');
     expect(messageOf(() => readZip(data))).toMatch(/20001 entries; the limit is 20000/);
-  });
+    // Zipping 20,001 entries takes ~2.5 s alone and passed the 5 s default under the full parallel run.
+  }, 20_000);
 
   it('rejects an entry declared over 100 MB before decompressing', () => {
     const data = withDeclaredSize(small(), 'app/index.html', 100 * MB + 1);

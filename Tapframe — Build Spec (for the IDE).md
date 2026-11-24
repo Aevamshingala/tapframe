@@ -302,7 +302,7 @@ Frame drawings are generic SVG phone shapes we draw ourselves. Never use Apple, 
 | Command | Phase | Behavior | Key flags |
 | --- | --- | --- | --- |
 | `tapframe init` | 1 | Detect framework (ask adapters' `detect()` in order: expo, react-native, flutter). Write `tapframe.config.json` with defaults. Add `.tapframe/` and `dist/*.tapframe` to `.gitignore`. Never overwrite an existing config without `--force` | `--force`, `--device`, `--look` |
-| `tapframe doctor` | 1 | Run the adapter's `scan()`. Print each dependency as works on web, shimmed, or blocking. Exit 1 if any blocking item exists, else 0 | `--json` |
+| `tapframe doctor` | 1 | Run the adapter's `scan()`. Print each dependency as works on web, shimmed, or blocking. Exit 1 if any blocking item exists, else 0. No Expo or React Native project in the current folder → exit 3. `--json` prints `{ framework, modules: ModuleReport[], blocking }` on stdout and sends every other message to stderr | `--json` |
 | `tapframe build` | 1 | Full pipeline below. Prints output path and size | `--out <dir>`, `--device`, `--look`, `--zip-ext`, `--keep-temp`, `--verbose` |
 | `tapframe preview` | 1 | Build (or use `--file`), start a local server on port 4280 serving the playground page, and a second server on port 4281 acting as the runtime origin. Open the browser | `--file <path>`, `--no-open`, `--port` |
 | `tapframe record` | 1 (Milestone 3) | Start the app's normal web dev server with a recording proxy and save responses to `seed/network.har` | `--hosts <list>` |
@@ -369,9 +369,9 @@ export const Config = z.object({
 export interface Adapter {
   id: 'expo' | 'react-native' | 'flutter';
   detect(projectDir: string): Promise<boolean>;
-  checkToolchain(): Promise<{ ok: boolean; message?: string }>;
+  checkToolchain(projectDir: string): Promise<{ ok: boolean; message?: string }>; // the project's installed expo sets the Node range
   readAppInfo(projectDir: string): Promise<{ name: string; id: string; version: string }>;
-  scan(projectDir: string): Promise<ModuleReport[]>;
+  scan(projectDir: string, config?: Config): Promise<ModuleReport[]>; // config: shims.<pkg>.mode 'noop' (scan rule 4)
   build(ctx: BuildContext): Promise<BuildOutput>;
 }
 

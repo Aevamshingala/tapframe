@@ -7,6 +7,10 @@ export type CoreErrorCode =
   | 'missing-file'
   | 'unsafe-workspace'
   | 'invalid-seed'
+  // Adapters (spec › Exit codes): the CLI maps these to 3, 4 and 5.
+  | 'unsupported-project'
+  | 'toolchain-missing'
+  | 'framework-build-failed'
   // Same names as the runtime's error codes, so the CLI and runtime report alike.
   | 'integrity'
   | 'unsupported-format';

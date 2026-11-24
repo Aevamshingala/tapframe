@@ -6,6 +6,52 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M1.8: `adapter-expo` detect, checkToolchain, readAppInfo, scan + CLI `doctor` (2026-11-23)
+
+**Status:** ☑ approved 2026-11-24, with decisions M1.8-a…d.
+
+**Requirement:** ROADMAP M1.8: `adapter-expo` detect, checkToolchain, readAppInfo, scan (+ registry, web allowlist); CLI `doctor`. Acceptance: `scan()` tests on fake `package.json` + `node_modules` trees, one per scan rule; Node check against the installed `expo`'s `engines.node` (fallback `>=20`, exit 4); `react-dom`/`react-native-web`/`@expo/metro-runtime` checked via `require.resolve` from the project (S1-node, S1-runtime); `doctor` exit 1 iff any blocking; `--json`. The user's M1.7 approval: Expo detection in M1.8; lightweight, modular, backward-compatible; no unnecessary dependencies, features or architecture changes.
+
+**Plan:** the adapter types (`Adapter`, `ModuleReport`, `BuildContext`, `BuildOutput`) as types only in `@tapframe/core`, shared by CLI and adapters; adapter failures as three new `CoreError` codes that the CLI maps to exit 3/4/5. `adapter-expo` as small modules (detect, project reading, scan, toolchain, app info, registry, allowlist, process runner), every process call injectable so no test spawns `npx`. `build` is M1.10.
+
+**Files affected:** `packages/core/src/{adapter.ts,errors.ts,index.ts}`, `packages/core/src/zip.test.ts` (timeout only, see below); `packages/adapter-expo`: `src/{index,detect,project,scan,toolchain,app-info,run,registry}.ts`, `src/web-allowlist.json`, `src/semver.d.ts`, `src/adapter.test.ts`, `package.json`, `vitest.config.ts`; `packages/cli`: `src/commands/doctor.ts`, `src/cli.ts`, `src/errors.ts`, `src/commands/init.ts`, `src/cli.test.ts`, `package.json`; `pnpm-lock.yaml`; spec (doctor row, Adapter interface); DECISIONS, SECURITY, ROADMAP, this file.
+
+**Changes made:**
+
+- **detect:** `expo` in `dependencies` → `expo`; else `react-native` + `react-native-web` → `react-native`; else false. `assertExpoInstalled` gives the spec's exit-3 message for bare React Native without `expo` (for `build`, M1.10). `init` now uses the detectors expo, react-native ("Detected an Expo project.").
+- **scan:** one report per `dependencies` entry: registry (the spec's 16 packages) → shimmed; allowlist (`@react-navigation/*` as a prefix) → web; `*.web.js`/`*.web.ts` anywhere in the package (nested `node_modules` skipped, symlinks not followed, depth ≤ 8, ≤ 20,000 entries) or `expo-module.config.json` listing `web` → web; `android/`/`ios/` or an Expo module without web → blocking with the no-op fix, or shimmed `noop` when the config says `mode: "noop"`; else web. Plus M1.8-a (framework packages ignored) and M1.8-b (not installed → blocking).
+- **checkToolchain(projectDir):** Node against the installed `expo`'s `engines.node` (missing or invalid → `>=20`) with the spec's message; `npx expo --version` in the project; `react-dom`, `react-native-web`, `@expo/metro-runtime` via `createRequire(project).resolve('<pkg>/package.json')`, failing with `Run: npx expo install react-dom react-native-web @expo/metro-runtime`. Never installs anything.
+- **readAppInfo:** `npx expo config --json --type public`; `name`, `version` (default `1.0.0`), id from `android.package` → `ios.bundleIdentifier` → `slug`; tolerates notices before the JSON; failures → `toolchain-missing` (with the last 40 lines) or `unsupported-project`, each with a fix.
+- **doctor:** config notice and unknown-key warnings, project detection (none → exit 3), scan, one line per dependency (works on web / shimmed (shim) / blocking: note / ignored), a summary; exit 1 iff anything blocks. `--json`: only the JSON report on stdout, messages on stderr.
+- **Exit codes:** `unsupported-project` → 3, `toolchain-missing` → 4, `framework-build-failed` → 5.
+
+**Tests performed:** `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test --force` (15 full runs), `prettier --check .`, `pnpm size`; the built binary on a hand-made project tree (`init`, `doctor`, `doctor --json`, the no-op config, a folder without a project); 1 mutation check.
+
+**Test results:**
+
+| Suite                                | Result                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| adapter-expo unit                    | 24/24: detect 4; scan 12 (one or more per rule: registry, allowlist, `.web` files, nested `node_modules`, `expo-module.config.json` web, native folders, Expo module without web, no-op config, pure JS, framework packages, not installed, dependencies only); checkToolchain 4 (engines range, fallback `>=20`, `npx expo --version`, `require.resolve` incl. indirect); readAppInfo 4 |
+| CLI unit                             | 44/44 (+10: doctor 7, init with the Expo detectors 2, exit codes 3/4/5 1)                                                                                                                                                                                                                                                                                                                |
+| other unit suites                    | core 156, schema 188, devices 36, runtime 211, player 70                                                                                                                                                                                                                                                                                                                                 |
+| built binary                         | `init` detects Expo; `doctor` exit 1 with the blocking line and its fix; `--json` parses; with the no-op config exit 0; no project → exit 3                                                                                                                                                                                                                                              |
+| mutation                             | `doctor` always returning 0 → 2 tests fail                                                                                                                                                                                                                                                                                                                                               |
+| lint, typecheck, build, format, size | ✔ (sizes unchanged)                                                                                                                                                                                                                                                                                                                                                                      |
+
+**Flaky test found and fixed (core, pre-existing):** `zip.test.ts` "rejects more than 20,000 entries before decompressing" takes ~2.5 s alone and passed vitest's 5 s default when all packages' tests ran in parallel. It now has a 20 s timeout, like the 50 MB pack test's 30 s. Two failing full runs happened right after that change without the failing test's name being captured; the next 12 full runs (`pnpm test --force`) all passed.
+
+**Security checklist:** (1) `doctor` writes nothing; the adapter only reads the project (package.json, `node_modules` metadata, `expo-module.config.json`). (2) Untrusted input: the project's JSON files are parsed defensively (invalid → a CoreError with a fix, or treated as "Expo module without web"); the package search is bounded and doesn't follow symlinks. (3) No network from our code; `npx expo --version` and `npx expo config` run the project's own Expo CLI in the project folder (stdin closed, 120 s timeout). (4) Nothing outside the project folder is read except Node's normal resolution from the project root. (5) Error output shows at most the last 40 lines of Expo's output, as the spec asks for build errors. (6) New dependencies: `execa@9.6.1` (spec-chosen; 9.x because 10 needs Node 22) and `semver@7.8.6` (M1.8-c), exact, no install scripts.
+
+**Decisions:** M1.8-a…d approved as implemented (DECISIONS.md).
+
+**Remaining limitations:** `checkToolchain` and `readAppInfo` are implemented and unit-tested but first used by `build` (M1.10), so exit 4 is exercised at the mapping level only; no real Expo project has been scanned yet (`fixtures/expo-basic` is M1.12); monorepo hoisting is Milestone 3 (packages are looked up in the project's own `node_modules`); Flutter detection is M2.
+
+**Pre-commit check (2026-11-24):** `turbo run test typecheck lint --force`: 37/37 tasks, 729 tests (schema 188, devices 36, core 156, adapter-expo 24, player 70, runtime 211, CLI 44); `pnpm -r test` once more, all pass; `prettier --check .` clean. The core flaky test did not recur.
+
+**Approval:** approved by the user 2026-11-24 (M1.8-a…d as implemented).
+
+---
+
 ## M1.7: CLI skeleton (2026-11-23)
 
 **Status:** ☑ approved 2026-11-23, with decisions M1.7-a and M1.7-b.

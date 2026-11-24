@@ -27,6 +27,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@tapframe/adapter-expo": "workspace:*",
     "@tapframe/core": "workspace:*",
     "@tapframe/devices": "workspace:*",
     "citty": "0.2.2",

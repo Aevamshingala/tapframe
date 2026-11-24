@@ -31,14 +31,21 @@ export class CliError extends Error {
 export const invalidArg = (field: string, problem: string, fix: string) =>
   new CliError(EXIT.invalid, `${field}: ${problem}`, fix);
 
-/** CoreError codes that mean the developer's input is wrong (exit 2); the rest are unexpected. */
-const CORE_INVALID: ReadonlySet<string> = new Set(['invalid-config', 'invalid-seed']);
+/** CoreError codes with a spec exit code; any other CoreError is unexpected (10). */
+const CORE_EXIT: Readonly<Record<string, ExitCode>> = {
+  'invalid-config': EXIT.invalid,
+  'invalid-seed': EXIT.invalid,
+  'unsupported-project': EXIT.unsupported,
+  'toolchain-missing': EXIT.toolchain,
+  'framework-build-failed': EXIT.buildFailed,
+};
 
 /** Any thrown value → what to print and the exit code. */
 export function toCliError(error: unknown): { error: CliError; unexpected?: Error } {
   if (error instanceof CliError) return { error };
-  if (error instanceof CoreError && CORE_INVALID.has(error.code)) {
-    return { error: new CliError(EXIT.invalid, error.message, error.fix, error.details) };
+  const code = error instanceof CoreError ? CORE_EXIT[error.code] : undefined;
+  if (error instanceof CoreError && code !== undefined) {
+    return { error: new CliError(code, error.message, error.fix, error.details) };
   }
   const cause = error instanceof Error ? error : new Error(String(error));
   return {

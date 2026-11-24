@@ -3,6 +3,8 @@
 import { stripVTControlCharacters } from 'node:util';
 import { defineCommand, renderUsage, runCommand, type ArgsDef, type CommandDef } from 'citty';
 import { checkArgs, GLOBAL_ARGS, parseDevice, parseLook } from './args.js';
+import { detectors as expoDetectors } from '@tapframe/adapter-expo';
+import { runDoctor } from './commands/doctor.js';
 import { runInit, type Detector } from './commands/init.js';
 import { CliError, EXIT, toCliError, type ExitCode } from './errors.js';
 import { colorEnabled, createLogger, type Io, type Logger } from './logger.js';
@@ -11,7 +13,7 @@ declare const __CLI_VERSION__: string;
 export const CLI_VERSION = typeof __CLI_VERSION__ === 'string' ? __CLI_VERSION__ : '0.0.0';
 
 export type RunOptions = {
-  /** Framework detectors for `init`, in order (wired to the adapters from M1.8). */
+  /** Framework detectors for `init`, in order. Default: the Expo adapter's (expo, react-native). */
   detectors?: readonly Detector[];
 };
 
@@ -22,10 +24,15 @@ const initArgs = {
   ...GLOBAL_ARGS,
 } as const satisfies ArgsDef;
 
+const doctorArgs = {
+  json: { type: 'boolean', description: 'Print the report as JSON (messages go to stderr)' },
+  ...GLOBAL_ARGS,
+} as const satisfies ArgsDef;
+
 /** citty's generics don't unify across commands with different args; usage and dispatch don't need them. */
 const loose = (c: unknown) => c as CommandDef<ArgsDef>;
 
-function commands(io: Io, log: () => Logger, opts: RunOptions) {
+function commands(io: Io, log: (stdoutToStderr?: boolean) => Logger, opts: RunOptions) {
   return {
     init: defineCommand({
       meta: {
@@ -40,11 +47,20 @@ function commands(io: Io, log: () => Logger, opts: RunOptions) {
             force: args.force === true,
             ...(args.device !== undefined ? { device: parseDevice(args.device) } : {}),
             ...(args.look !== undefined ? { look: parseLook(args.look) } : {}),
-            ...(opts.detectors ? { detectors: opts.detectors } : {}),
+            detectors: opts.detectors ?? expoDetectors,
           },
           log(),
         );
       },
+    }),
+    doctor: defineCommand({
+      meta: {
+        name: 'doctor',
+        description: 'Check which dependencies work on web, are shimmed, or block the build',
+      },
+      args: doctorArgs,
+      run: ({ args }) =>
+        runDoctor({ projectDir: io.cwd, json: args.json === true }, log(args.json === true), io),
     }),
   };
 }
@@ -57,7 +73,11 @@ export async function run(
 ): Promise<ExitCode> {
   const verbose = argv.includes('--verbose');
   const log = createLogger(io, { verbose });
-  const subCommands = commands(io, () => log, opts);
+  const subCommands = commands(
+    io,
+    (toStderr) => (toStderr ? createLogger({ ...io, stdout: io.stderr }, { verbose }) : log),
+    opts,
+  );
   const root = defineCommand({
     meta: {
       name: 'tapframe',
@@ -105,8 +125,8 @@ export async function run(
     const rest = argv.slice(index + 1);
     checkArgs('', before, GLOBAL_ARGS);
     checkArgs(name, rest, command.args as ArgsDef);
-    await runCommand(loose(command), { rawArgs: rest });
-    return EXIT.ok;
+    const { result } = await runCommand(loose(command), { rawArgs: rest });
+    return typeof result === 'number' ? (result as ExitCode) : EXIT.ok;
   } catch (thrown) {
     const { error, unexpected } = toCliError(thrown);
     log.error(error.message, error.fix, error.details);

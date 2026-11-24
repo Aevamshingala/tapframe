@@ -70,7 +70,7 @@ export async function runInit(opts: InitOptions, log: Logger): Promise<InitResul
   const updated = addGitignoreEntries(gitignore);
   if (updated.added.length > 0) await writeFile(gitignorePath, updated.text);
 
-  if (framework) log.info(`Detected a ${FRAMEWORK_NAMES[framework]} project.`);
+  if (framework) log.info(`Detected ${FRAMEWORK_NAMES[framework]} project.`);
   else if ((opts.detectors ?? []).length === 0)
     log.warn(
       `Framework detection isn't available yet, so the project type wasn't checked. ${CONFIG_FILE} was written anyway.`,
@@ -84,8 +84,9 @@ export async function runInit(opts: InitOptions, log: Logger): Promise<InitResul
   return { ...(framework ? { framework } : {}), configPath, gitignoreAdded: updated.added };
 }
 
+/** With the article, for "Detected an Expo project." */
 const FRAMEWORK_NAMES: Record<Detector['id'], string> = {
-  expo: 'Expo',
-  'react-native': 'React Native',
-  flutter: 'Flutter',
+  expo: 'an Expo',
+  'react-native': 'a React Native',
+  flutter: 'a Flutter',
 };

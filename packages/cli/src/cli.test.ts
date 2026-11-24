@@ -1,6 +1,6 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { CONFIG_DEFAULTS_NOTICE, CoreError, parseConfig } from '@tapframe/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -173,7 +173,7 @@ describe('tapframe init', () => {
   });
 
   it('without detectors it says detection is not available yet, and still writes the config', async () => {
-    const r = await cli(['init']);
+    const r = await cli(['init'], { detectors: [] });
     expect(r.code).toBe(0);
     expect(r.err).toContain("warning Framework detection isn't available yet");
     expect(r.err).not.toContain('No Expo');
@@ -256,6 +256,120 @@ describe('errors → exit codes', () => {
     expect(other.error.exitCode).toBe(10);
     expect(other.unexpected).toBeInstanceOf(CoreError);
     expect(toCliError('a string').error.message).toBe('Something went wrong: a string');
+  });
+
+  it('adapter CoreErrors map to 3, 4 and 5', () => {
+    expect(toCliError(new CoreError('unsupported-project', 'x')).error.exitCode).toBe(3);
+    expect(toCliError(new CoreError('toolchain-missing', 'x')).error.exitCode).toBe(4);
+    expect(toCliError(new CoreError('framework-build-failed', 'x')).error.exitCode).toBe(5);
+  });
+});
+
+describe('init with the Expo adapter detectors (M1.8)', () => {
+  it('detects an Expo project, and bare React Native with react-native-web', async () => {
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ dependencies: { expo: '1' } }));
+    expect((await cli(['init'])).out).toContain('Detected an Expo project.');
+    await writeFile(
+      join(dir, 'package.json'),
+      JSON.stringify({ dependencies: { 'react-native': '1', 'react-native-web': '1' } }),
+    );
+    expect((await cli(['init', '--force'])).out).toContain('Detected a React Native project.');
+  });
+
+  it('a folder without an app gets the "no project found" warning', async () => {
+    const r = await cli(['init']);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain('warning No Expo, React Native or Flutter project found');
+  });
+});
+
+describe('tapframe doctor', () => {
+  const put = async (path: string, content: string | object = '') => {
+    const file = join(dir, path);
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, typeof content === 'string' ? content : JSON.stringify(content));
+  };
+  const app = async (deps: Record<string, string>) => {
+    await put('package.json', { name: 'app', dependencies: { expo: '1', ...deps } });
+    await put('node_modules/date-fns/package.json', { name: 'date-fns' });
+    await put('node_modules/native-thing/package.json', { name: 'native-thing' });
+    await put('node_modules/native-thing/android/build.gradle');
+  };
+
+  it('no Expo or React Native project → exit 3 with a fix', async () => {
+    const r = await cli(['doctor']);
+    expect(r.code).toBe(EXIT.unsupported);
+    expect(r.err).toContain('No Expo or React Native project found');
+    expect(r.err).toContain('Fix: ');
+  });
+
+  it('nothing blocking → each dependency printed, exit 0; prints the defaults notice', async () => {
+    await app({ 'expo-haptics': '1', 'expo-router': '1', 'date-fns': '1' });
+    const r = await cli(['doctor']);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(CONFIG_DEFAULTS_NOTICE);
+    expect(r.out).toContain('Expo project: 4 dependencies');
+    expect(r.out).toMatch(/shimmed\s+expo-haptics \(haptics\)/);
+    expect(r.out).toMatch(/works on web\s+expo-router/);
+    expect(r.out).toMatch(/works on web\s+date-fns/);
+    expect(r.out).toMatch(/ignored\s+expo: framework package/);
+    expect(r.out).toContain('2 work on web, 1 shimmed, 0 blocking. Nothing blocks the web build.');
+  });
+
+  it('a blocking dependency → its fix on the line, a summary error, exit 1', async () => {
+    await app({ 'native-thing': '1' });
+    const r = await cli(['doctor']);
+    expect(r.code).toBe(EXIT.doctorBlocking);
+    expect(r.out).toMatch(/blocking\s+native-thing: It has native android\/ios code/);
+    expect(r.out).toContain('"shims": { "native-thing": { "mode": "noop" } }');
+    expect(r.err).toContain(
+      'error 0 work on web, 0 shimmed, 1 blocking: this dependency blocks the web build.',
+    );
+  });
+
+  it('the no-op shim in the config unblocks it (exit 0); unknown keys are warned about', async () => {
+    await app({ 'native-thing': '1' });
+    await put('tapframe.config.json', { shims: { 'native-thing': { mode: 'noop' } }, devise: 'x' });
+    const r = await cli(['doctor']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/shimmed\s+native-thing \(noop\)/);
+    expect(r.out).not.toContain(CONFIG_DEFAULTS_NOTICE);
+    expect(r.err).toContain("warning Unknown key 'devise'");
+  });
+
+  it('--json: only JSON on stdout (notice on stderr), exit 1 iff anything blocks', async () => {
+    await app({ 'native-thing': '1', 'expo-haptics': '1' });
+    const r = await cli(['doctor', '--json']);
+    expect(r.code).toBe(EXIT.doctorBlocking);
+    const report = JSON.parse(r.out) as { framework: string; blocking: number; modules: unknown[] };
+    expect(report.framework).toBe('expo');
+    expect(report.blocking).toBe(1);
+    expect(report.modules).toContainEqual({
+      name: 'expo-haptics',
+      status: 'shimmed',
+      shim: 'haptics',
+    });
+    expect(r.err).toContain(CONFIG_DEFAULTS_NOTICE);
+    await put('tapframe.config.json', { shims: { 'native-thing': { mode: 'noop' } } });
+    const fine = await cli(['doctor', '--json']);
+    expect(fine.code).toBe(0);
+    expect(JSON.parse(fine.out).blocking).toBe(0);
+  });
+
+  it('an invalid config → exit 2 with the field; an unknown option → exit 2', async () => {
+    await app({});
+    await put('tapframe.config.json', { look: 'windows' });
+    const r = await cli(['doctor']);
+    expect(r.code).toBe(EXIT.invalid);
+    expect(r.err).toContain('- look:');
+    expect((await cli(['doctor', '--jsn'])).err).toContain(
+      '--jsn: unknown option for tapframe doctor.',
+    );
+  });
+
+  it('is listed in --help with its --json option', async () => {
+    expect((await cli(['--help'])).out).toContain('doctor');
+    expect((await cli(['doctor', '--help'])).out).toContain('--json');
   });
 });
 

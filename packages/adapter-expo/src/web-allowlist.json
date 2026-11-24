@@ -1,0 +1,13 @@
+[
+  "react-native-svg",
+  "react-native-reanimated",
+  "react-native-gesture-handler",
+  "react-native-safe-area-context",
+  "expo-router",
+  "expo-font",
+  "expo-linear-gradient",
+  "expo-image",
+  "expo-constants",
+  "expo-status-bar",
+  "@react-navigation/*"
+]
