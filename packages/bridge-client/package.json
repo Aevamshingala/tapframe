@@ -7,9 +7,24 @@
   "engines": {
     "node": ">=20"
   },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "lint": "eslint ."
-  }
+  },
+  "devDependencies": {
+    "@tapframe/schema": "workspace:*"
+  },
+  "sideEffects": false
 }

@@ -6,6 +6,63 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M1.9: `bridge-client` + React Native shims (2026-11-24 → 2026-11-26)
+
+**Status:** ☑ done, approved by the user 2026-11-26 with M1.9-a…e (adjustments below applied before the commit). Committed on its own after M1.8 (`fbbffb2`).
+
+**Requirement:** ROADMAP M1.9: `bridge-client` + RN shims (M1 list: storage, secure-storage, haptics, notifications, camera (expo-camera, expo-image-picker), location, share, purchases (react-native-iap), auth (google-signin), media-library, biometrics, filesystem) + `noop`; build to `cli/assets/rn-shims/`. Acceptance: each shim's exported names match the registry API, never throws, logs once, reads options from the manifest; unit tests with a mocked `__tapframe`; replies matched only on `replyTo` (wrong `replyTo` ignored); 60 s timeout values.
+
+**Plan:** `bridge-client` wraps `window.__tapframe` (no zod, a test checks it against `@tapframe/schema`). One self-contained file per shim id: bridge-client inlined, `react`/`react-native` external. The CLI build copies them into `assets/rn-shims/`.
+
+**Files affected:** `packages/bridge-client`: `src/index.ts`, `src/index.test.ts`, `package.json`, `tsconfig.json`. `packages/shims-react-native`: `src/shims/*.ts` (13), `src/lib/{fn,permissions,kv,photo,noop,trigger}.ts`, `src/externals.d.ts`, `src/test/{react,react-native,setup}.ts`, `src/api.test.ts`, `src/behavior.test.ts`, `tsup.config.ts`, `vitest.config.ts`, `package.json`, `tsconfig.json`; `src/index.ts` removed. `packages/cli`: `tsup.config.ts` (copy step), `turbo.json` (new: caches `assets/**`), `package.json` (devDependency on the shims, `files` + `assets`). Root: `.gitignore` (`packages/cli/assets/rn-shims/`), `eslint.config.js` (ignore `**/assets/rn-shims/**`), `pnpm-lock.yaml` (workspace links + `jsdom@29.1.1`, already in the repo). `packages/core/src/pack.test.ts` (timeout only), `packages/core/vitest.config.ts` (new, M1.9-e). `packages/runtime`: `scripts/make-sample-photo.mjs`, `public/__tapframe/samples/photo.jpg` (new, M1.9-a). Spec: Prebuilt shims (noop exception), `camera`, `filesystem`, `noop` rows.
+
+**Changes made:**
+
+- **bridge-client:** `emit(type, payload)` (events); `request(type, payload)` → the reply, or the timeout value on no player / wrong reply / 60 s; `shimOptions(shimId)` merges the options of every `manifest.shims` entry using that shim; `platformLook()`; `seedStorage('storage' | 'secureStorage')` from `window.__tapframe_boot.storage`; `seedFileUrl(path)` (stays under `/__seed/files/`); `SAMPLE_PHOTO_URL`; `logOnce(module, fn)`. Never throws.
+- **Shims:** each export is wrapped (`asyncFn` / `syncFn`): logs `[tapframe] <package>.<fn>` once and returns a fallback instead of throwing. Enums the APIs need are included (e.g. `ImpactFeedbackStyle`, `AndroidImportance`, `SchedulableTriggerInputTypes`, `Accuracy`, `MediaTypeOptions`, `ErrorCode`, `statusCodes`) so property access never crashes.
+  - storage: full AsyncStorage default API incl. callbacks, deep `mergeItem`, `useAsyncStorage`. secure-storage: own namespace, `get/set/deleteItemAsync`, sync `getItem/setItem`, keychain constants.
+  - haptics: `haptics.impact` / `haptics.notify` (soft→light, rigid→heavy). share: `share.open`, resolves after the reply.
+  - notifications: permissions granted, `ExponentPushToken[tapframe]`, time-interval/date/null triggers fire via setTimeout → `notification.show` + received listeners; repeating/calendar triggers not fired; handler ignored (always shown).
+  - location: `options.coords` (default 51.5072, -0.1276), watch emits once, `location.icon` on while watching / 2 s after a one-off read.
+  - purchases (react-native-iap v12 API): `options.products`, `purchase.sheet`, listeners, session purchases for `getAvailablePurchases`; cancelled → error listener `E_USER_CANCELLED`, resolves undefined.
+  - auth (google-signin): `options.user` or the default; response carries both v13+ `{ type, data }` and the older top-level fields; `getCurrentUser` sync; plain `GoogleSigninButton` (no Google artwork).
+  - media-library: downloads relative/http(s)/data/blob URIs via an `<a download>`, toast "Saved to Photos"; `file:` and other schemes only toast.
+  - biometrics: `biometric.prompt` with `promptMessage`; Face ID type with the iOS look, fingerprint with Android.
+  - filesystem (classic API, also serves `expo-file-system/legacy`): in-memory tree under `file:///demo/documents/` and `file:///demo/cache/`, utf8/base64, info, delete, mkdir, readDirectory, copy/move; seed files fetched lazily from `/__seed/files/<path>`; paths outside `/demo/` read as missing.
+  - camera: picker + `CameraView` (sample photo filling the box, ref `takePictureAsync`), `camera.capture` before returning; `options.photo` (seed file) else `/__tapframe/samples/photo.jpg`; `options.webcam: true` → `getUserMedia` (live `<video>` preview / one frame for `launchCameraAsync`), falling back to the sample photo.
+  - noop: a Proxy module built as **CommonJS** (`module.exports`), so any named import resolves under Metro; `__esModule: true`, `default` = itself, `then` and React statics undefined; logs `[tapframe] noop.<name>`.
+- **Build:** `dist/<id>.js` (12 ESM + `noop.js` CJS), unminified (Metro compiles them again). The CLI's `onSuccess` copies them to `packages/cli/assets/rn-shims/`; a turbo cache hit restores that folder (verified).
+- **Approved adjustments (2026-11-26):**
+  - M1.9-a: original abstract sample photo (1080×1440 JPEG, 36 KB) generated by `runtime/scripts/make-sample-photo.mjs` with Playwright's Chromium canvas, seeded (re-run gives the same bytes, md5 `59f9846f…`); copied to `dist/__tapframe/samples/photo.jpg` by the runtime build.
+  - M1.9-b: ESM checked and ruled out: an ESM Proxy module turned into CommonJS as Metro does exposes only `default` (named imports `undefined`), so `noop.js` stays CJS; the exact reason is now in spec › Prebuilt shims and the `noop` row.
+  - M1.9-c / M1.9-d: limitation and webcam behaviour documented in the spec's `filesystem` and `camera` rows.
+  - M1.9-e: `packages/core/vitest.config.ts` with `testTimeout: 20_000` (test-only).
+- **Flaky test (core, pre-existing):** `pack.test.ts` 50 MB test: 34.3 s under the combined build+typecheck+lint+test run (limit was 30 s; ~20–30 s otherwise). Timeout now 120 s; the limit is on the compressed size, so the test can't be lighter.
+
+**Tests performed / results so far:**
+
+| Suite                                                  | Result                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| bridge-client unit                                     | 13/13: agrees with schema (60 s, timeout replies); emit with/without player; each request gets its own reply, a reply to another request of the same type doesn't settle it (client.js matches by `replyTo`, runtime `client.test.ts`); 60 s timeout per type; wrong/garbage reply → timeout value; options merge; seed storage; seed URLs |
+| shims unit                                             | 63/63: `api.test.ts` (node env) registry names per package, never throws/rejects with 7 argument sets with and without a player, logs once; `behavior.test.ts` (jsdom) per-shim behaviour incl. 60 s purchase timeout, noop interop                                                                                                        |
+| built output                                           | no bridge-client imports left; only `react` / `react-native` imported; `dist/noop.js` checked with `require`                                                                                                                                                                                                                               |
+| `pnpm test --force` (normal parallel)                  | 5/5 full runs green (17/17 tasks)                                                                                                                                                                                                                                                                                                          |
+| combined `turbo run build test typecheck lint --force` | 2026-11-24: unstable on this 4-core machine (core `workspace.test.ts` 5026/5065 ms vs vitest's 5 s default; shims worker start timeout before `api.test.ts` moved to the node env). **2026-11-26 re-run: 3/3 green (42/42 tasks, ~2 min 17 s each)** after the node-env move. M1.9-e decides whether to add headroom anyway                |
+| final (2026-11-26, after adjustments)                  | combined `turbo run build test typecheck lint --force`: 42/42 tasks; 805 tests (schema 188, core 156, devices 36, bridge-client 13, adapter-expo 24, runtime 211, shims 63, player 70, cli 44)                                                                                                                                             |
+| packaged assets / cache                                | `runtime/dist/__tapframe/samples/photo.jpg` present (same md5 as source); after deleting `cli/assets/rn-shims/` and `runtime/dist/`, `turbo run build` gave 8/8 cache hits and restored all 13 shims and the photo                                                                                                                         |
+| lint, typecheck, format, size                          | ✔ (size unchanged: runtime 20.81 kB, client 4.43 kB, player 13.44 kB)                                                                                                                                                                                                                                                                      |
+
+**Next steps to finish M1.9:**
+
+1. ~~Re-run the combined pipeline~~ 3/3 green; ~~review the diff~~ no defects; ~~approval~~ 2026-11-26; ~~apply adjustments + final checks~~ done.
+2. Next: M1.10.
+
+**Remaining limitations:** `noop.js` is CJS inside a `"type": "module"` folder: fine for Metro (verified by reasoning, not yet by a real Metro run: M1.10); the runtime isn't bundled into the CLI yet (later milestone), so the sample photo ships with `@tapframe/runtime`; `readDirectoryAsync` lists seed files only after they've been read (M1.9-c); `react-native-purchases`, `expo-apple-authentication`, `expo-sensors` are Milestone 3 (their registry entries point at shim ids whose M1 files cover only react-native-iap / google-signin); react-native-iap `useIAP`/`withIAPContext`, expo-file-system's new object API (SDK 54 `File`/`Directory`), picker `base64`/`exif` aren't covered; media-library can't download `file:///demo/…` files (separate bundles, separate memory); components rendered with test fakes only, not real React (first real run is M1.10/M1.12).
+
+**Approval:** approved by the user 2026-11-26 with M1.9-a…e.
+
+---
+
 ## M1.8: `adapter-expo` detect, checkToolchain, readAppInfo, scan + CLI `doctor` (2026-11-23)
 
 **Status:** ☑ approved 2026-11-24, with decisions M1.8-a…d.

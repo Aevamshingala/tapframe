@@ -64,7 +64,11 @@ importers:
 
   packages/adapter-flutter: {}
 
-  packages/bridge-client: {}
+  packages/bridge-client:
+    devDependencies:
+      '@tapframe/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/cli:
     dependencies:
@@ -83,6 +87,10 @@ importers:
       picocolors:
         specifier: 1.1.1
         version: 1.1.1
+    devDependencies:
+      '@tapframe/shims-react-native':
+        specifier: workspace:*
+        version: link:../shims-react-native
 
   packages/core:
     dependencies:
@@ -174,7 +182,14 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
-  packages/shims-react-native: {}
+  packages/shims-react-native:
+    devDependencies:
+      '@tapframe/bridge-client':
+        specifier: workspace:*
+        version: link:../bridge-client
+      jsdom:
+        specifier: 29.1.1
+        version: 29.1.1
 
 packages:
 

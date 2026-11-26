@@ -446,6 +446,8 @@ For every entry in `dependencies`:
 
 `packages/shims-react-native` builds each shim into one self-contained ESM file (tsup, `bridge-client` inlined, `react` and `react-native` as externals) copied into the CLI at `assets/rn-shims/`. This avoids any dependency on the user's `node_modules` for our code.
 
+Exception: `noop.js` is CommonJS. Metro compiles an ES module to CommonJS with a fixed set of named exports, and an app's `import { X } from 'pkg'` reads `X` off that exports object, so an ESM Proxy module only answers `default` (checked M1.9: every named import came back `undefined`). Assigning the Proxy to `module.exports` lets it answer any name. Metro wraps every module in a CommonJS function and ignores `package.json` `"type"`, so the file stays `noop.js`.
+
 ### Known risks (verify in Spike 1)
 
 - Metro and symlinked `node_modules` in the temp workspace.
@@ -552,20 +554,20 @@ A shim is a drop-in replacement for a native module with the same exported names
 
 | Shim id | Behavior | Bridge message |
 | --- | --- | --- |
-| `camera` | Pick or capture returns a sample photo from `seed/files/` (served at `/__seed/files/<path>`), or the default sample photo shipped with the runtime at `/__tapframe/samples/photo.jpg`; option `webcam: true` uses `getUserMedia` inside the app frame after visitor consent | `camera.capture` (player shows shutter flash) |
+| `camera` | Pick or capture returns a sample photo from `seed/files/` (served at `/__seed/files/<path>`), or the default sample photo shipped with the runtime at `/__tapframe/samples/photo.jpg`; option `webcam: true` uses `getUserMedia` inside the app frame after visitor consent: a live `CameraView` preview and one captured frame per capture; picking from the library always returns the sample photo (a simulation); if the webcam is unavailable or refused, the sample photo is used | `camera.capture` (player shows shutter flash) |
 | `haptics` | No-op locally; tells the player | `haptics.impact`, `haptics.notify` |
 | `notifications` | Permissions granted; scheduled notifications fire after their delay with `setTimeout`; fake push token `ExponentPushToken[tapframe]` | `notification.show` |
 | `location` | Permissions granted; returns `options.coords` (default 51.5072, -0.1276); `watchPosition` emits once | `location.icon` |
 | `storage` | In-memory key/value seeded from the `storage` map in `seed/storage.json`; cleared on reset | none |
 | `secure-storage` | Same as `storage`, separate namespace, seeded from the `secureStorage` map | none |
-| `filesystem` | In-memory file tree seeded from `seed/files/`; document dir `/demo/documents/`, cache dir `/demo/cache/` | none |
+| `filesystem` | In-memory file tree seeded from `seed/files/`; document dir `/demo/documents/`, cache dir `/demo/cache/`. Seed files are fetched on first read; the boot data has no file list, so `readDirectoryAsync` lists a seed file only after it has been read | none |
 | `purchases` | Products from `options.products` (`[{ id, title, price }]`); purchase shows the sheet and resolves per reply; restore returns past demo purchases in this session | `purchase.sheet` |
 | `auth` | Sign-in returns `options.user` (default `{ id: 'demo', name: 'Demo User', email: 'demo@example.com' }`) | none |
 | `share` | Opens the player's share sheet | `share.open` |
 | `media-library` | Save downloads the file in the browser and shows a toast | `toast.show` |
 | `biometrics` | Shows prompt, resolves per reply | `biometric.prompt` |
 | `sensors` | Emits fixed readings at 10 Hz from `options.values` | none |
-| `noop` | Generic: a `Proxy` module where every export is a function. Names ending in `Async` return a resolved Promise (of `undefined`); all others return `undefined`, so used as a component they render nothing | none |
+| `noop` | Generic: a `Proxy` module where every export is a function. Names ending in `Async` return a resolved Promise (of `undefined`); all others return `undefined`, so used as a component they render nothing. Built as CommonJS (`module.exports = Proxy`), the one exception to ESM shims: see Prebuilt shims | none |
 
 ### React Native module map (`adapter-expo/src/registry.ts`)
 

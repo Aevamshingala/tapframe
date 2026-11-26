@@ -8,8 +8,16 @@
     "node": ">=20"
   },
   "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "lint": "eslint ."
+  },
+  "files": [
+    "dist"
+  ],
+  "devDependencies": {
+    "@tapframe/bridge-client": "workspace:*",
+    "jsdom": "29.1.1"
   }
 }

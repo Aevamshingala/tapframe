@@ -131,7 +131,9 @@ describe('pack / unpack', () => {
     expect(codeOf(() => pack({ manifest: manifest(), files: big(MAX_FILE_BYTES) }))).toBe(
       'too-large',
     );
-  }, 30_000); // compresses ~60 MB; slow when every package's tests run in parallel
+    // Compresses ~60 MB (the limit is on the compressed file, so it can't be smaller): ~20 s alone,
+    // 34 s when build, typecheck, lint and every package's tests run in parallel on 4 cores.
+  }, 120_000);
 });
 
 describe('unpack checks', () => {

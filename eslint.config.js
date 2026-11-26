@@ -11,6 +11,7 @@ export default defineConfig(
       '**/.turbo/**',
       '**/coverage/**',
       '**/.tapframe/**',
+      '**/assets/rn-shims/**',
     ],
   },
   js.configs.recommended,
