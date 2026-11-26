@@ -1,4 +1,5 @@
+# fixtures/* are standalone apps (their own npm installs) that the CLI builds, like a user's project;
+# they aren't workspace packages.
 packages:
   - 'packages/*'
   - 'apps/*'
-  - 'fixtures/*'

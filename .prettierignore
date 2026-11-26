@@ -4,5 +4,8 @@ coverage
 .turbo
 .tapframe
 pnpm-lock.yaml
+# npm lockfiles and Expo caches of the standalone fixtures
+package-lock.json
+.expo
 # The spec is the source of truth and is edited by hand; never reformat it.
 Tapframe — Build Spec (for the IDE).md

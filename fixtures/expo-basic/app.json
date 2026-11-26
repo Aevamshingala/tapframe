@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Tapframe Fixture",
+    "slug": "tapframe-fixture",
+    "version": "1.0.0",
+    "scheme": "tapframefixture",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "dev.tapframe.fixture"
+    },
+    "ios": {
+      "bundleIdentifier": "dev.tapframe.fixture"
+    },
+    "plugins": ["expo-router", "expo-sharing"]
+  }
+}

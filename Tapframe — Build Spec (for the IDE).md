@@ -88,7 +88,7 @@ One pnpm + Turborepo monorepo holds every package. TypeScript strict mode everyw
 
 | Area | Choice | Notes |
 | --- | --- | --- |
-| Package manager | pnpm 10 workspaces | `pnpm-workspace.yaml` lists `packages/*`, `apps/*`, `fixtures/*`. Root `package.json` pins `"packageManager": "pnpm@10.x"` and lists packages allowed to run install scripts in `pnpm.onlyBuiltDependencies` (esbuild etc.) |
+| Package manager | pnpm 10 workspaces | `pnpm-workspace.yaml` lists `packages/*` and `apps/*`; `fixtures/*` are standalone apps with their own lockfiles (npm for Expo), built by the CLI like a user's project. Root `package.json` pins `"packageManager": "pnpm@10.x"` and lists packages allowed to run install scripts in `pnpm.onlyBuiltDependencies` (esbuild etc.) |
 | Task runner | Turborepo | Pipelines: `build`, `test`, `typecheck`, `lint`, `size` |
 | Language | TypeScript 5.x, `strict: true` | Shared `tsconfig.base.json` |
 | Node | 20 LTS minimum | `engines` field in every package |
@@ -977,10 +977,10 @@ Every package has unit tests, and two fixture apps are built and played end to e
 
 ### Fixture apps
 
-**`fixtures/expo-basic`** (latest Expo SDK, expo-router):
+**`fixtures/expo-basic`** (latest Expo SDK, expo-router; a standalone npm project with exact versions and a committed `package-lock.json`, installed with `npm ci`; not a pnpm workspace package):
 
 - Home screen titled "Tapframe Fixture" with one button per shim: Haptics, Notify, Camera, Location, Share, Buy, Sign in, Save image, Biometric, Sensors (the Sensors button is added in Milestone 3, with the sensors shim).
-- Each button writes its result into a visible `<Text testID="result">`.
+- Each button writes its result into a visible `<Text testID="result">` as `<Label>: <result>`. Share shows `Share: closed` once the sheet closes: `expo-sharing`'s `shareAsync` doesn't say whether the visitor shared or dismissed, and the shim doesn't invent a result.
 - A counter stored with AsyncStorage ("Count: N").
 - A `fetch` to `https://api.fixture.test/hello` whose response is recorded in `seed/network.har`; the result is shown on screen.
 - A second screen `/details` (routing test) and `/settings/delete-account` (excluded route test).
@@ -1008,7 +1008,7 @@ Setup: build the fixture with the CLI, start `tapframe preview --no-open --file 
 | Loads | Click the poster | "Tapframe Fixture" visible inside the iframe within 5 s |
 | Haptics | Tap Haptics | Stage gets the `shaking` class |
 | Notification | Tap Notify | Banner with the fixture's title is visible in the player |
-| Share | Tap Share, choose Close | Result shows "dismissed" |
+| Share | Tap Share, choose Close | The player's share sheet closes and the result shows "Share: closed" |
 | Purchase | Tap Buy, choose Buy | Result shows "purchased" |
 | Camera | Tap Camera | Result shows the sample image size |
 | Storage | Tap counter twice, restart | Count resets to the seed value |
