@@ -349,7 +349,9 @@ export const Config = z.object({
 7. Copy seed files, and the poster when `config.poster` is set (otherwise no poster is packed and the player shows its generic screen).
 8. Write `manifest.json` (copying `exclude` and `seed.ignoreParams` from the config) and `hashes.json`, then zip with `manifest.json` first. `core.pack` first cleans the seeds (SEC-R3): the HAR at `seed.network` loses the request and response headers `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `Set-Cookie2` and API-key/token headers (`X-Api-Key`, `Api-Key`, `x-goog-api-key`, `X-Auth-Token`, `X-Access-Token`, `X-Amz-Security-Token`, `X-Client-Secret`, …), and every HAR `cookies` list is emptied. The HAR and `seed.storage` are then scanned for potential secrets (JWTs, bearer/basic credentials, private keys, AWS/Google/GitHub/Slack/Stripe key formats, credentials in URLs, secret-like query parameters, form fields, JSON keys and header names). The build prints one warning per finding with the file, entry, field and origin + path only; **values are never printed**. A HAR that isn't valid JSON can't be cleaned, so the build stops (`invalid-seed`, exit code 2).
 9. Write to `dist/<id>-<version>-<shortBuildId>.tapframe` (or `.tapframe.zip` with `--zip-ext`).
-10. Delete the temp workspace unless `--keep-temp`.
+10. Delete the temp workspace unless `--keep-temp` (retrying briefly on Windows file locks; if it still can't be deleted, warn with its path rather than fail a finished build).
+
+The checks in steps 1, 2 and 4, the app info and the seed paths run before the workspace is created, so mistakes fail in seconds and nothing is copied for a build that can't succeed.
 
 ### Exit codes
 
@@ -420,8 +422,8 @@ Run `npx expo config --json --type public` in the project and read `name`, `vers
 
 For every entry in `dependencies`:
 
-1. In the shim registry (`src/registry.ts`, maps package name → shim id) → `shimmed`.
-2. In the web allowlist (`src/web-allowlist.json`, e.g. `react-native-svg`, `react-native-reanimated`, `react-native-gesture-handler`, `react-native-safe-area-context`, `expo-router`, `expo-font`, `expo-linear-gradient`, `expo-image`, `expo-constants`, `expo-status-bar`, `@react-navigation/*`) → `web`.
+1. In the shim registry (`src/registry.ts`, maps package name → shim id) → `shimmed`; with `shims: { "<pkg>": { "mode": "noop" } }` in the config, `shimmed` with the generic no-op shim instead (for a registry package whose shim isn't built yet).
+2. In the web allowlist (`src/web-allowlist.json`, e.g. `react-native-svg`, `react-native-reanimated`, `react-native-gesture-handler`, `react-native-safe-area-context`, `expo-router`, `expo-font`, `expo-linear-gradient`, `expo-image`, `expo-constants`, `expo-status-bar`, `react-native-worklets`, `expo-splash-screen`, `expo-symbols`, `expo-glass-effect`, `@react-navigation/*`) → `web`. The last four have native folders and no `.web` files but run on web through their JS (checked with the SDK 58 default template).
 3. Package has `*.web.js`/`*.web.ts` files, or `expo-module.config.json` lists `web` in `platforms` → `web`.
 4. Package has `android/` or `ios/` native folders or an `expo-module.config.json` without `web` → `blocking`, unless config has `shims: { "<pkg>": { "mode": "noop" } }`, then `shimmed` with the generic no-op shim.
 5. Anything else (pure JS) → `web`.
@@ -430,16 +432,17 @@ For every entry in `dependencies`:
 
 1. **Config override.** In `workDir`:
    - Only `app.json`: set `expo.experiments.baseUrl = "/app"` and `expo.web.output = "single"`.
-   - `app.config.js` or `app.config.ts`: rename it to `app.config.user.js|ts`, then write a wrapper with the same extension that imports it, calls it with the context if it's a function, and sets the two fields above on the result.
-2. **Metro override.** Rename an existing `metro.config.js` to `metro.config.user.js` (or start from `getDefaultConfig(__dirname)` from `expo/metro-config`). Write a new `metro.config.js` that:
-   - sets `resolver.resolveRequest` so that when `platform === 'web'` and the module name (or its prefix before `/`) is in the shim map, it resolves to the absolute path of the prebuilt shim file inside the CLI's `assets/rn-shims/<shim>.js`. All other requests go to the previous resolver or `context.resolveRequest`.
+   - `app.config.js` or `app.config.ts` (also `.cjs`, `.mjs`, `.cts`, `.mts`): rename it to `app.config.user.<ext>`, then write a wrapper with the same extension that loads it (with the project's `@expo/require-utils`, as Expo does, falling back to `require`), calls it with the context if it's a function, and sets the two fields above on the result (inside `expo` when the result has one). The wrapper uses ESM syntax for `.mjs`/`.mts` and in `"type": "module"` packages.
+   - Neither: write an `app.json` with the two fields.
+2. **Metro override.** Rename an existing `metro.config.*` (`.js`, `.cjs`, `.mjs`, `.ts`, `.cts`, `.mts`) to `metro.config.user.*` (or start from `getDefaultConfig(projectRoot)` from the project's `expo/metro-config`). Write a new `metro.config.js` (`metro.config.cjs` in a `"type": "module"` package, since it's CommonJS) exporting an async function, so a user config that is itself a function receives Metro's defaults. It:
+   - sets `resolver.resolveRequest` so that when `platform === 'web'` and the module name (or its package name: the prefix before `/`, or before the second `/` for scoped packages) is in the shim map, it resolves to the absolute path of the prebuilt shim file inside the CLI's `assets/rn-shims/<shim>.js`. Requests made from inside the shims folder resolve as if from the project root, so shims share the app's single React (R2). All other requests go to the previous resolver or `context.resolveRequest`.
    - adds the shims folder to `watchFolders`.
    - keeps everything else from the user's config.
-3. **Shim map.** Generated JSON written to `.tapframe/shim-map.json`: `{ "expo-haptics": "/abs/path/haptics.js", ... }`, built from `scan()` results plus config.
+3. **Shim map.** Generated JSON written to `.tapframe/shim-map.json`: `{ "expo-haptics": "/abs/path/haptics.js", ... }`, built from `scan()` results plus config. A shim id with no prebuilt file stops the build (exit 3), naming the package and the `mode: "noop"` fix.
 4. **Environment.** `EXPO_PUBLIC_TAPFRAME=1`, `CI=1`, `NODE_ENV=production`.
 5. **Export.** `npx expo export --platform web --output-dir .tapframe/out --clear` in `workDir` with execa, streaming output when `--verbose`.
-6. **Verify.** `.tapframe/out/index.html` exists, and its script and link URLs start with `/app/`. Otherwise exit 5 with a hint about `baseUrl`.
-7. **Status bar.** From `androidStatusBar.backgroundColor` and `userInterfaceStyle` in the resolved config, else config defaults (`#ffffff`, `dark-content`).
+6. **Verify.** `.tapframe/out/index.html` exists, and its script and link URLs start with `/app/` (absolute `http(s)://` and `data:` URLs aren't the build's files and are skipped). Otherwise exit 5 with a hint about `baseUrl`.
+7. **Status bar.** From the resolved config: `androidStatusBar.barStyle` and `androidStatusBar.backgroundColor` when set; otherwise `userInterfaceStyle: "dark"` gives `light-content` on `#000000`; else the defaults (`#ffffff`, `dark-content`). `statusBar` in `tapframe.config.json` overrides this.
 8. Return `{ webDir: '.tapframe/out', statusBar }`.
 
 ### Prebuilt shims

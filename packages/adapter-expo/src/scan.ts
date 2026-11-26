@@ -43,9 +43,14 @@ export const FRAMEWORK_PACKAGES: ReadonlySet<string> = new Set([
 
 async function scanOne(projectDir: string, name: string, config?: Config): Promise<ModuleReport> {
   if (FRAMEWORK_PACKAGES.has(name)) return { name, status: 'ignored', note: 'framework package' };
-  // 1. Shim registry.
+  // 1. Shim registry; `mode: "noop"` in the config swaps in the generic no-op shim instead
+  // (e.g. for a registry package whose shim isn't built yet, M1.10-c).
   const shim = REGISTRY[name];
-  if (shim) return { name, status: 'shimmed', shim };
+  if (shim) {
+    return config?.shims[name]?.mode === 'noop'
+      ? { name, status: 'shimmed', shim: NOOP_SHIM, note: 'no-op (tapframe.config.json)' }
+      : { name, status: 'shimmed', shim };
+  }
   // 2. Web allowlist.
   if (isAllowlisted(name)) return { name, status: 'web' };
 

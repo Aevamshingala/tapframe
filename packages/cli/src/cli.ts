@@ -4,6 +4,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { defineCommand, renderUsage, runCommand, type ArgsDef, type CommandDef } from 'citty';
 import { checkArgs, GLOBAL_ARGS, parseDevice, parseLook } from './args.js';
 import { detectors as expoDetectors } from '@tapframe/adapter-expo';
+import { runBuild, type BuildAdapter } from './commands/build.js';
 import { runDoctor } from './commands/doctor.js';
 import { runInit, type Detector } from './commands/init.js';
 import { CliError, EXIT, toCliError, type ExitCode } from './errors.js';
@@ -15,6 +16,8 @@ export const CLI_VERSION = typeof __CLI_VERSION__ === 'string' ? __CLI_VERSION__
 export type RunOptions = {
   /** Framework detectors for `init`, in order. Default: the Expo adapter's (expo, react-native). */
   detectors?: readonly Detector[];
+  /** The adapter `build` uses. Default: the Expo adapter with the CLI's prebuilt shims. */
+  buildAdapter?: BuildAdapter;
 };
 
 const initArgs = {
@@ -26,6 +29,18 @@ const initArgs = {
 
 const doctorArgs = {
   json: { type: 'boolean', description: 'Print the report as JSON (messages go to stderr)' },
+  ...GLOBAL_ARGS,
+} as const satisfies ArgsDef;
+
+const buildArgs = {
+  out: { type: 'string', description: 'Output folder (default: dist)', valueHint: 'dir' },
+  device: { type: 'string', description: 'Device preset, e.g. pixel-8', valueHint: 'key' },
+  look: { type: 'string', description: 'Platform look: android or ios', valueHint: 'look' },
+  'zip-ext': { type: 'boolean', description: 'Name the file .tapframe.zip' },
+  'keep-temp': {
+    type: 'boolean',
+    description: 'Keep the build folder in .tapframe/ for inspection',
+  },
   ...GLOBAL_ARGS,
 } as const satisfies ArgsDef;
 
@@ -61,6 +76,24 @@ function commands(io: Io, log: (stdoutToStderr?: boolean) => Logger, opts: RunOp
       args: doctorArgs,
       run: ({ args }) =>
         runDoctor({ projectDir: io.cwd, json: args.json === true }, log(args.json === true), io),
+    }),
+    build: defineCommand({
+      meta: { name: 'build', description: 'Build the app into a .tapframe file' },
+      args: buildArgs,
+      run: ({ args }) =>
+        runBuild(
+          {
+            projectDir: io.cwd,
+            cliVersion: CLI_VERSION,
+            ...(args.out !== undefined ? { out: args.out } : {}),
+            ...(args.device !== undefined ? { device: parseDevice(args.device) } : {}),
+            ...(args.look !== undefined ? { look: parseLook(args.look) } : {}),
+            zipExt: args['zip-ext'] === true,
+            keepTemp: args['keep-temp'] === true,
+          },
+          log(),
+          opts.buildAdapter,
+        ),
     }),
   };
 }

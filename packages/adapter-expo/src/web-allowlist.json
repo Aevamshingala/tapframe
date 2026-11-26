@@ -9,5 +9,9 @@
   "expo-image",
   "expo-constants",
   "expo-status-bar",
+  "react-native-worklets",
+  "expo-splash-screen",
+  "expo-symbols",
+  "expo-glass-effect",
   "@react-navigation/*"
 ]

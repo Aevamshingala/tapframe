@@ -78,7 +78,9 @@ export async function removeWorkspace(projectDir: string, workDir: string): Prom
   const link = join(dir, 'node_modules');
   const stat = await lstat(link).catch(() => undefined);
   if (stat?.isSymbolicLink()) await unlink(link);
-  await rm(dir, { recursive: true, force: true });
+  // Windows: a just-exited build (Metro workers, antivirus) can hold files briefly (EBUSY/EPERM);
+  // Node's rm retries those with a linear backoff.
+  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
 function assertInsideTapframe(projectDir: string, dir: string): void {

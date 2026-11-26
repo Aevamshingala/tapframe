@@ -17,8 +17,9 @@ export function appInfoFromConfig(config: unknown): AppInfo | null {
   return { name, id, version: str(c.version) ?? '1.0.0' };
 }
 
-export async function readAppInfo(projectDir: string, run: Runner = runProcess): Promise<AppInfo> {
-  const r = await run('npx', ['expo', 'config', '--json', '--type', 'public'], projectDir);
+/** The resolved public Expo config (`npx expo config --json --type public`) of the project in `dir`. */
+export async function readExpoConfig(dir: string, run: Runner = runProcess): Promise<unknown> {
+  const r = await run('npx', ['expo', 'config', '--json', '--type', 'public'], dir);
   if (r.exitCode !== 0) {
     throw new CoreError(
       'toolchain-missing',
@@ -27,10 +28,9 @@ export async function readAppInfo(projectDir: string, run: Runner = runProcess):
       lastLines(r.stderr || r.stdout),
     );
   }
-  let parsed: unknown;
   try {
     // Expo can print notices before the JSON; it starts at the first '{'.
-    parsed = JSON.parse(r.stdout.slice(Math.max(0, r.stdout.indexOf('{'))));
+    return JSON.parse(r.stdout.slice(Math.max(0, r.stdout.indexOf('{'))));
   } catch {
     throw new CoreError(
       'toolchain-missing',
@@ -39,7 +39,10 @@ export async function readAppInfo(projectDir: string, run: Runner = runProcess):
       lastLines(r.stdout),
     );
   }
-  const info = appInfoFromConfig(parsed);
+}
+
+export async function readAppInfo(projectDir: string, run: Runner = runProcess): Promise<AppInfo> {
+  const info = appInfoFromConfig(await readExpoConfig(projectDir, run));
   if (!info) {
     throw new CoreError(
       'unsupported-project',
