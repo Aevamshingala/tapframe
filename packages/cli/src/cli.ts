@@ -6,9 +6,11 @@ import { checkArgs, GLOBAL_ARGS, parseDevice, parseLook } from './args.js';
 import { detectors as expoDetectors } from '@tapframe/adapter-expo';
 import { runBuild, type BuildAdapter } from './commands/build.js';
 import { runDoctor } from './commands/doctor.js';
+import { runPreview, runServeRuntime, type ServeDeps } from './commands/preview.js';
 import { runInit, type Detector } from './commands/init.js';
 import { CliError, EXIT, toCliError, type ExitCode } from './errors.js';
 import { colorEnabled, createLogger, type Io, type Logger } from './logger.js';
+import { parsePort } from './serve.js';
 
 declare const __CLI_VERSION__: string;
 export const CLI_VERSION = typeof __CLI_VERSION__ === 'string' ? __CLI_VERSION__ : '0.0.0';
@@ -18,6 +20,8 @@ export type RunOptions = {
   detectors?: readonly Detector[];
   /** The adapter `build` uses. Default: the Expo adapter with the CLI's prebuilt shims. */
   buildAdapter?: BuildAdapter;
+  /** Server hooks for `preview` / `serve-runtime` (tests: asset folders, opener, when to stop). */
+  serve?: ServeDeps;
 };
 
 const initArgs = {
@@ -41,6 +45,26 @@ const buildArgs = {
     type: 'boolean',
     description: 'Keep the build folder in .tapframe/ for inspection',
   },
+  ...GLOBAL_ARGS,
+} as const satisfies ArgsDef;
+
+const previewArgs = {
+  file: {
+    type: 'string',
+    description: 'Serve this .tapframe file instead of building',
+    valueHint: 'path',
+  },
+  open: { type: 'boolean', default: true, description: 'Open the browser (--no-open to skip)' },
+  port: {
+    type: 'string',
+    description: 'Playground port (default 4280); the runtime uses the next one',
+    valueHint: 'port',
+  },
+  ...GLOBAL_ARGS,
+} as const satisfies ArgsDef;
+
+const serveRuntimeArgs = {
+  port: { type: 'string', description: 'Port (default 4281)', valueHint: 'port' },
   ...GLOBAL_ARGS,
 } as const satisfies ArgsDef;
 
@@ -93,6 +117,38 @@ function commands(io: Io, log: (stdoutToStderr?: boolean) => Logger, opts: RunOp
           },
           log(),
           opts.buildAdapter,
+        ),
+    }),
+    preview: defineCommand({
+      meta: {
+        name: 'preview',
+        description: 'Build (or use --file) and play the demo in a local playground',
+      },
+      args: previewArgs,
+      run: ({ args }) =>
+        runPreview(
+          {
+            projectDir: io.cwd,
+            cliVersion: CLI_VERSION,
+            ...(args.file !== undefined ? { file: args.file } : {}),
+            ...(args.port !== undefined ? { port: parsePort(args.port) } : {}),
+            open: args.open !== false,
+          },
+          log(),
+          { ...(opts.buildAdapter ? { buildAdapter: opts.buildAdapter } : {}), ...opts.serve },
+        ),
+    }),
+    'serve-runtime': defineCommand({
+      meta: {
+        name: 'serve-runtime',
+        description: 'Serve only the runtime, to test a demo on your own local site',
+      },
+      args: serveRuntimeArgs,
+      run: ({ args }) =>
+        runServeRuntime(
+          { ...(args.port !== undefined ? { port: parsePort(args.port) } : {}) },
+          log(),
+          opts.serve,
         ),
     }),
   };

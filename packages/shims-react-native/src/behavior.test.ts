@@ -147,6 +147,9 @@ describe('notifications', () => {
 
 describe('location', () => {
   it('returns the default coords, or options.coords', async () => {
+    // Fake timers: a one-off read turns the location icon off 2 s later; with real timers that
+    // event could land in a later test's mocked player (seen under load, M1.11).
+    vi.useFakeTimers();
     let l = await load<Mod>('location');
     expect((await l.getCurrentPositionAsync()).coords).toMatchObject({
       latitude: 51.5072,

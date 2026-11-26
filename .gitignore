@@ -5,9 +5,10 @@ coverage/
 *.tsbuildinfo
 *.log
 
+# Shims, runtime and playground copied in by the CLI build
+packages/cli/assets/
+
 # Tapframe build workspaces and outputs (fixtures, spikes)
-# Prebuilt shims copied in by the CLI build
-packages/cli/assets/rn-shims/
 .tapframe/
 *.tapframe
 *.tapframe.zip

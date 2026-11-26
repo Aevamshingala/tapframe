@@ -25,7 +25,8 @@
     "build": "tsup",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@tapframe/adapter-expo": "workspace:*",
@@ -35,6 +36,10 @@
     "picocolors": "1.1.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@tapframe/player": "workspace:*",
+    "@tapframe/playground": "workspace:*",
+    "@tapframe/runtime": "workspace:*",
     "@tapframe/shims-react-native": "workspace:*"
   }
 }

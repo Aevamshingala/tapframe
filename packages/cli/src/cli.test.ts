@@ -78,7 +78,7 @@ describe('--version and --help', () => {
 describe('invalid arguments exit 2 with the field and a fix', () => {
   it.each([
     [[], 'No command given.', 'tapframe --help'],
-    [['preview'], "'preview' isn't a tapframe command.", 'Use one of: init'],
+    [['publish'], "'publish' isn't a tapframe command.", 'Use one of: init'],
     [['init', '--colour'], '--colour: unknown option for tapframe init.', 'tapframe init --help'],
     [['init', 'extra'], "extra: tapframe init doesn't take this argument.", 'tapframe init --help'],
     [['init', '--device'], '--device: needs a value.', '--device <value>'],

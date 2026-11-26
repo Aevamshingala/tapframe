@@ -16,5 +16,24 @@ export {
   type BuildOptions,
   type BuildResult,
 } from './commands/build.js';
-export { SHIMS_DIR } from './assets.js';
+export { PLAYGROUND_DIR, RUNTIME_DIR, SHIMS_DIR } from './assets.js';
+export {
+  DEMO_PATH,
+  PLAYGROUND_PORT,
+  RUNTIME_PORT,
+  runPreview,
+  runServeRuntime,
+  startPreview,
+  type Preview,
+  type PreviewOptions,
+  type ServeDeps,
+} from './commands/preview.js';
+export {
+  listen,
+  parsePort,
+  resolveUnder,
+  runtimeHeaders,
+  staticHandler,
+  type RunningServer,
+} from './serve.js';
 export { runInit, initialConfig, type Detector, type InitOptions } from './commands/init.js';
