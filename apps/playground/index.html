@@ -35,13 +35,28 @@
         The player isn't built yet. Run <code>pnpm --filter @tapframe/player build</code>, then open
         this page with <code>tapframe preview</code>.
       </p>
-      <tap-frame id="player" runtime-origin="http://localhost:4281"></tap-frame>
+      <tap-frame id="p0" runtime-origin="http://localhost:4281"></tap-frame>
     </main>
     <script>
       // ?src=<url> picks the demo file; defaults to demo.tapframe next to this page.
-      document
-        .getElementById('player')
-        .setAttribute('src', new URLSearchParams(location.search).get('src') || 'demo.tapframe');
+      // Test hooks (spec › End-to-end): ?count=2 adds players, ?sessionMs=<ms> shortens the
+      // session, and every player event is logged in window.__events with its time.
+      const q = new URLSearchParams(location.search);
+      window.__events = [];
+      const first = document.getElementById('p0');
+      for (let i = 1; i < Number(q.get('count') || 1); i++) {
+        const p = first.cloneNode();
+        p.id = 'p' + i;
+        first.parentNode.append(p);
+      }
+      for (const p of document.querySelectorAll('tap-frame')) {
+        p.setAttribute('src', q.get('src') || 'demo.tapframe');
+        if (q.has('sessionMs')) p.__testSessionMs = Number(q.get('sessionMs'));
+        for (const type of ['ready', 'start', 'screen', 'end', 'error'])
+          p.addEventListener(type, (e) =>
+            window.__events.push({ player: p.id, type, detail: e.detail, t: performance.now() }),
+          );
+      }
 
       function showNotice() {
         document.getElementById('notice').style.display = 'block';

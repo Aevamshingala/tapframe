@@ -1,0 +1,66 @@
+name: e2e
+
+# Spec › GitHub Actions: build expo-basic and run Playwright on 3 browsers. The Flutter fixture
+# build joins in Milestone 2. Runs on Windows because the visual baselines are rendered on Windows
+# (`*-chromium-win32.png`), see DECISIONS M1.13.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  e2e:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # Reads the pnpm version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v4
+
+      # Node 22: Expo SDK 58 and Metro need ^22.13 to build the fixture (ci.yml stays on 20).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      # The fixture is a standalone npm project (DECISIONS M1.12-a): cache npm's download cache,
+      # keyed on its lockfile, then install exactly what the lockfile says.
+      - id: npm-cache
+        shell: bash
+        run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.npm-cache.outputs.dir }}
+          key: npm-${{ runner.os }}-${{ hashFiles('fixtures/expo-basic/package-lock.json') }}
+      - run: npm ci --no-audit --no-fund
+        working-directory: fixtures/expo-basic
+
+      # Playwright browsers, keyed on the installed Playwright version.
+      - id: playwright
+        shell: bash
+        run: echo "version=$(node -p "require('./packages/player/node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - run: pnpm --filter @tapframe/player exec playwright install chromium firefox webkit
+
+      - run: pnpm --filter @tapframe/runtime e2e
+      # Includes the visual tests (Chromium only).
+      - run: pnpm --filter @tapframe/player e2e
+      - run: pnpm --filter tapframe e2e
+      # Builds fixtures/expo-basic with the CLI, then runs the spec's E2E scenarios on it.
+      - run: pnpm --filter tapframe e2e:expo
+
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            packages/*/test-results/
+            packages/*/e2e/.out/
+          retention-days: 7

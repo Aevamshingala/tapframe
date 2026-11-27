@@ -6,6 +6,77 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M1.14: MommyColor check (2026-11-27)
+
+**Status:** ⏸ deferred by the user 2026-11-27 ("currently we don't have to test the app MommyColor, jump to next phase"). Not started; D6 (MommyColor path) still open. MommyColor is still part of M3.7 (Phase 1 final acceptance). Logged in DECISIONS (M1.14 deferred). Next: Milestone 2, M2.1.
+
+---
+
+## M1.13: Expo E2E suite + `e2e.yml` + visual tests (2026-11-26 – 27)
+
+**Status:** ☑ done, approved by the user 2026-11-27 with M1.13-a…g. Committed on its own.
+
+**Requirement:** ROADMAP M1.13: Expo E2E suite + `e2e.yml` (Chromium, Firefox, WebKit) + visual tests of the chrome. Acceptance: all applicable spec E2E scenarios pass in 3 browsers; first-load measured per spec (5 runs, median + per-phase breakdown) for `expo-basic`; median > 3 s → report and stop. User (M1.12 approval): browser interaction tests must be in the committed automated suite; address fixture dependency caching in CI.
+
+**Applicable scenarios (12):** Loads, Haptics, Notification, Share (now "sheet closes + `Share: closed`", M1.12-b), Purchase, Camera, Storage, Network replay, Routing, Excluded route, Timeout, Two demos. Not applicable: Mobile mode (M3.1, DECISIONS M1.5 scope), Drag scroll (Flutter).
+
+**Done so far (uncommitted):**
+
+- `apps/playground/index.html`: spec test hooks: `?count=N` (more players, ids `p0`, `p1`…), `?sessionMs=` (sets `__testSessionMs`), every player event logged in `window.__events` with `performance.now()`. Default behaviour unchanged (the player id changed from `player` to `p0`; nothing referenced it).
+- `packages/cli/e2e/preview/`: the M1.11 preview E2E moved here (`preview.spec.ts`, `make-demo.mjs`); `playwright.config.ts` now points at it.
+- `packages/cli/e2e/expo/`: `serve-fixture.mjs` (builds `fixtures/expo-basic` with the CLI into `e2e/.out/expo/`, then `tapframe preview --no-open --file`; `TAPFRAME_FIXTURE_FILE=<path>` skips the build), `expo.spec.ts` (the 12 scenarios), `first-load.spec.ts` (Chromium only, 5 fresh contexts, play click → first `screen` event, breakdown from resource timing / `__tapframe_boot.timings` / `app.started.appBootMs`, writes `first-load.json`, fails over 3 s).
+- `packages/cli/playwright.expo.config.ts` (webServer timeout 15 min for the fixture build, viewport 1280×1100), `package.json` script `e2e:expo`, `tsconfig.json` includes it; the two spec files carry `/// <reference lib="dom" />` (the CLI tsconfig has no DOM lib).
+- typecheck and lint of `packages/cli` clean.
+
+**First run of the Expo suite (3 browsers, real fixture build):** 34 passed, 3 failed, 2 skipped (first-load in Firefox/WebKit, by design).
+
+- **First load (Chromium, 5 runs): median 603 ms** (runs 656 / 421 / 552 / 603 / 1252 ms); median breakdown: file fetch 8 ms, unzip + hash 91 ms, worker cache write 54 ms, app boot 239 ms. Well under the 3 s goal.
+- **Failed (browser not yet identified):** Storage (`start` event count after Restart didn't reach 2 in time), Loads (fixture title not visible within 5 s; likely a cold first load in Firefox or WebKit), Haptics (`.stage` `shaking` class not seen; possibly removed before the check).
+- The rerun to see which browser each failure was in was stopped by the user.
+
+**Second run (2026-11-27, same built file):** 35 passed, 2 failed, 2 skipped. Storage and Haptics passed; **Loads failed in Firefox and WebKit** (it is the first test of each browser).
+
+- **Haptics flake, fixed (test only):** the player keeps `shaking` on the stage for 200 ms (`SHAKE_MS`), shorter than `toHaveClass` polling can rely on. The test now records the class with a MutationObserver attached before the tap.
+- **Storage flake, fixed (test only):** after Restart, the `start` poll used the default 5 s; a Firefox reload of the app frame takes ~2.5 s warm with spikes. It now uses the same 15 s budget as `play()`.
+- Haptics + Storage `--repeat-each 5` in 3 browsers: **30 / 30 pass**.
+- **Loads diagnosis** (scratch script: 5 fresh contexts per browser, first run in a newly launched browser; click → `app.started` / title visible):
+
+  | Browser (Playwright, Windows) | Run 0 (new browser process) | Runs 1–4    | Slow phase                                                                             |
+  | ----------------------------- | --------------------------- | ----------- | -------------------------------------------------------------------------------------- |
+  | Chromium                      | 0.48 s / 1.1 s              | 0.43–0.47 s | app boot ~0.2 s                                                                        |
+  | Firefox                       | **5.8 s / 6.3 s**           | 2.2–2.7 s   | worker cache write 2.3 s cold (0.35–1.4 s warm); `runtime.ready` (SW ready) 2.6 s cold |
+  | WebKit                        | 1.8 s / 3.1 s               | 0.8–0.9 s   | unzip + hash ~0.35 s; cold browser start delays the file fetch ~1 s                    |
+
+  Firefox's first Cache Storage write and service worker start in a new browser process exceed the spec's 5 s. The 3 s first-load goal (Chromium, spec) is met: median 0.6 s. Optimizing needs approval (spec › First-load measurement), so this was reported to the user.
+
+- **User decision (2026-11-27): M1.13-a:** warm up each browser once (throwaway context in `beforeAll`), keep 5 s for Loads, no product code change; the cold Firefox cost stays open. **M1.13-b:** CLI `testTimeout: 20_000`.
+
+**CLI flake (noted at the M1.12 commit):** one combined `turbo run build test typecheck lint --force` run failed in `tapframe#test` (no CLI code changed; log not kept). Fixed per M1.13-b: `packages/cli/vitest.config.ts` `testTimeout: 20_000` (test only). CLI unit tests 71 / 71, typecheck, lint ✔.
+
+**Third run (2026-11-27, warm-up + flake fixes):** **37 passed, 0 failed, 2 skipped** (first-load in Firefox/WebKit, by design). Loads: Chromium 1.8 s, Firefox 5.0 s, WebKit 5.4 s test time (including the warm-up for the first test). First load (Chromium, 5 runs): **median 542 ms**; breakdown fetch 7 ms, unzip + hash 89 ms, cache write 51 ms, app boot 229 ms. Watch item: some Firefox/WebKit tests took 13–18 s (WebKit Camera, Storage, Network replay, Routing; Firefox Storage) against ~2–7 s for the rest; they passed, but they're the first place to look if CI is flaky.
+
+**Open (not blocking M1.13):** Firefox cold first load ~5.8 s and warm 2.2–2.7 s (cache write 0.35–2.3 s). Optimizing the runtime's cache write needs approval; candidate for a later task.
+
+**Visual tests (2026-11-27):** `packages/player/e2e/visual.spec.ts`, 18 Chromium screenshots of `.stage` (frame + screen, scale 1): chrome for 4 devices × 2 looks, plus share sheet, purchase sheet, biometric dialog, banner and toast per look (pixel-8 for Android, iphone-16 for iOS). New fixture `ios.tapframe` (platformLook `ios`, `dark-content` on white) in `e2e/fixtures.ts`. Date fixed at 09:41 with `page.clock.setFixedTime` (timers keep running so the runtime boots); animations disabled (Playwright default); the app frame hidden and its area painted `#9ca3af` by a `<style>` added to the player's shadow root (the screenshot `style` option doesn't reach the shadow root: the first baselines showed the app, so they were regenerated). 18 Windows baselines `e2e/visual.spec.ts-snapshots/*-chromium-win32.png`, each checked by eye; 2 more runs 18 / 18; full player E2E 87 passed, 36 skipped (visual in Firefox/WebKit, by design).
+
+- **Bug found by the visual tests (not fixed, needs approval):** iPhone SE + iOS look: `.ios .status { padding: 12px 30px 0 }` (sized for notched iPhones) puts the clock box 3.5 px and the icons 3 px below the 20 px status bar, where the app viewport covers them (measured: bar 98–118, clock 106.5–121.5, icons 107–121). Android look on the SE fits. Proposed fix (player CSS): no top padding on short (no-notch) iOS status bars, then regenerate `chrome-iphone-se-ios`. The current baseline shows the bug.
+
+**`.github/workflows/e2e.yml` (2026-11-27):** PR + push to main, `windows-latest` (matches the Windows baselines), Node 22 (Expo SDK 58 and Metro require `^22.13`; `ci.yml` stays on 20), timeout 60 min. Steps: pnpm install (pnpm store cache via setup-node), `pnpm build`, npm download cache keyed on `fixtures/expo-basic/package-lock.json` + `npm ci` in the fixture, Playwright browser cache keyed on the installed Playwright version (1.65.1) + `playwright install chromium firefox webkit`, then runtime E2E, player E2E (incl. visual), CLI preview E2E, Expo E2E (builds the fixture with the CLI); on failure uploads `test-results/` and `e2e/.out/`. YAML parsed by Prettier; **not run: no GitHub remote (D4)**.
+
+**Full checks (2026-11-27):** `turbo run build test typecheck lint --force` 42 / 42 ✔ (0 cached); `pnpm format:check` ✔; Expo E2E 37 passed / 2 skipped; player E2E 87 passed / 36 skipped.
+
+**Remaining issues / risks**
+
+- Visual baselines are from local Windows 11; GitHub's `windows-latest` (Windows Server) may render fonts slightly differently. Unverified until a remote exists (D4); if they differ, regenerate the baselines from the CI artifacts, don't loosen thresholds silently.
+- Firefox cold first load ~5.8 s (M1.13-a); slow-test watch list above.
+- Real Safari/iOS untested (D9): the WebKit results are Playwright WebKit on Windows.
+
+**iOS status bar fix (M1.13-g, approved 2026-11-27):** `packages/player/src/element.ts` adds `.screen.compact` when the preset's status bar is ≤ 24 px; `src/ui/styles.ts` `.ios.compact .status { padding: 0 16px }`. The bug was wider than the SE: the iOS look on Pixel 8 and Galaxy S24 (24 px bars) was clipped the same way. 3 baselines regenerated and checked by eye (`chrome-{iphone-se,pixel-8,galaxy-s24}-ios`); visual 18 / 18 twice; player unit tests 70 / 70; `player.js` 13.46 KB gz (limit 40 KB).
+
+**Approval:** ☑ approved 2026-11-27 ("approved").
+
+---
+
 ## M1.12: `fixtures/expo-basic` (2026-11-26)
 
 **Status:** ☑ done, approved by the user 2026-11-26 with M1.12-a…c (spec updated). Committed on its own after M1.11 (`e3345ee`).

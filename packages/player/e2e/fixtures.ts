@@ -6,10 +6,16 @@ import { strToU8, unzipSync, zipSync } from 'fflate';
 
 export const OUT = join(import.meta.dirname, '.out');
 
+type Manifest = PackInput['manifest'];
+
 const manifest = (
   name: string,
-  shims: PackInput['manifest']['shims'] = {},
-): PackInput['manifest'] => ({
+  shims: Manifest['shims'] = {},
+  look: Pick<Manifest, 'platformLook' | 'statusBar'> = {
+    platformLook: 'android',
+    statusBar: { style: 'light-content', background: '#1e3a8a' },
+  },
+): Manifest => ({
   format: 1,
   id: 'com.tapframe.fixture',
   name,
@@ -22,8 +28,7 @@ const manifest = (
   entry: 'app/index.html',
   basePath: '/app/',
   device: { preset: 'pixel-8' },
-  platformLook: 'android',
-  statusBar: { style: 'light-content', background: '#1e3a8a' },
+  ...look,
   shims,
   seed: { storage: 'seed/storage.json' },
   exclude: ['/settings/delete-account'],
@@ -63,9 +68,9 @@ addEventListener('popstate', render);
 render();
 </script></body></html>`);
 
-const demo = (name: string, shims?: PackInput['manifest']['shims']) =>
+const demo = (name: string, shims?: Manifest['shims'], look?: Parameters<typeof manifest>[2]) =>
   pack({
-    manifest: manifest(name, shims),
+    manifest: manifest(name, shims, look),
     files: new Map([
       ['app/index.html', strToU8(APP)],
       ['seed/storage.json', strToU8(JSON.stringify({ localStorage: { counter: '3' } }))],
@@ -81,6 +86,18 @@ export function writeFixtures(): void {
     demo('Tapframe Fixture', {
       'expo-image-picker': { shim: 'camera', options: { webcam: true } },
     }),
+  );
+  // iOS look with a dark-on-white status bar, for the visual tests (M1.13).
+  writeFileSync(
+    join(OUT, 'ios.tapframe'),
+    demo(
+      'Tapframe Fixture',
+      {},
+      {
+        platformLook: 'ios',
+        statusBar: { style: 'dark-content', background: '#ffffff' },
+      },
+    ),
   );
   // App code changed after packing: hashes no longer match.
   const entries = unzipSync(demo('Tapframe Fixture'));

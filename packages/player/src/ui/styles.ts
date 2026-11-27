@@ -19,6 +19,7 @@ button{font:inherit}
 .status{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;
   padding:0 18px;font:600 13px/1 system-ui,sans-serif;background:#fff;z-index:1}
 .ios .status{padding:12px 30px 0;font-size:15px}
+.ios.compact .status{padding:0 16px}
 .status .icons{display:flex;gap:4px;align-items:center}
 .status svg{width:14px;height:14px;fill:currentColor;display:block}
 .status .loc,.status .vib{display:none}

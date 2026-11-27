@@ -28,5 +28,5 @@ const { data } = pack({
   },
   files: new Map([['app/index.html', new TextEncoder().encode(html)]]),
 });
-mkdirSync(new URL('./.out/', import.meta.url), { recursive: true });
-writeFileSync(new URL('./.out/demo.tapframe', import.meta.url), data);
+mkdirSync(new URL('../.out/', import.meta.url), { recursive: true });
+writeFileSync(new URL('../.out/demo.tapframe', import.meta.url), data);

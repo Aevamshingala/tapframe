@@ -691,6 +691,8 @@ export class TapframeElement extends HTMLElement {
     screen.classList.toggle('ios', this.#look() === 'ios');
     screen.classList.toggle('android', this.#look() === 'android');
     screen.classList.toggle('nav3', nav3);
+    // A short status bar has no notch to clear (iPhone SE: 20 px), so no iOS top padding (M1.13-g).
+    screen.classList.toggle('compact', preset.statusBar <= 24);
 
     this.#q('.status').style.height = px(l.statusBar);
     Object.assign(this.#q('.viewport').style, {
