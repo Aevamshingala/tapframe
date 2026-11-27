@@ -467,7 +467,7 @@ Exception: `noop.js` is CommonJS. Metro compiles an ES module to CommonJS with a
 
 ### checkToolchain
 
-- `flutter --version --machine` returns JSON; require Flutter 3.22 or newer (confirm minimum in Spike 2).
+- `flutter --version --machine` returns JSON; require Flutter 3.22 or newer (confirmed in Spike 2: 3.22.3 and 3.50.1 tested; DECISIONS M2.1-a).
 - If missing, exit 4: `Flutter SDK not found. Install it from flutter.dev and make sure 'flutter' is on your PATH.`
 
 ### readAppInfo
@@ -500,25 +500,25 @@ dependency_overrides:
 
 Merge with any existing `dependency_overrides`. An existing override of the same package wins, and that plugin is reported as not shimmed.
 
-**Step 3: Entrypoint.** Generate `lib/tapframe_main.dart`:
+**Step 3: Fallback font (Flutter < 3.47 only).** Before 3.47, a `--no-web-resources-cdn` build still fetches its Roboto fallback from `fonts.gstatic.com`; the runtime CSP blocks it and no text renders (Spike 2). When the detected Flutter version is below 3.47 and the app's `pubspec.yaml` declares no `Roboto` family under `flutter.fonts`, copy the CLI's `Roboto-Regular.ttf` to `workDir/tapframe_fonts/Roboto-Regular.ttf` and add to the copy's `pubspec.yaml`:
 
-```dart
-import 'package:flutter/foundation.dart';
-import 'package:<app_name>/main.dart' as app;
-
-void main() {
-  debugDefaultTargetPlatformOverride = TargetPlatform.android; // or .iOS from config look
-  app.main();
-}
+```yaml
+flutter:
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: tapframe_fonts/Roboto-Regular.ttf
 ```
 
-If the app's `main()` takes arguments, call `app.main([])`. Spike 2 confirms the override takes effect in release web builds; if not, drop it and rely on the player's chrome only.
+Merge into any existing `flutter.fonts` list. Flutter 3.47 and later bundle Roboto themselves in no-CDN builds, so nothing is added there. The font is Roboto 2.137, Apache-2.0, "Copyright 2011 Google Inc.", taken unmodified from the Flutter SDK; its source copy, `LICENSE.txt` and `NOTICE.md` live in `packages/adapter-flutter/assets/fonts/` and ship with the CLI together (DECISIONS M2.1-c). It covers the tested Latin text only: other scripts and emoji fall back to Noto fonts Flutter fetches from Google, which the runtime blocks (known limitation).
+
+The platform override entrypoint that used to be step 3 (`debugDefaultTargetPlatformOverride` in a generated `lib/tapframe_main.dart`) is **dropped**: it stops release web builds from starting on 3.22.3 and 3.50.1 (Spike 2). The app's own entrypoint is built; the phone look comes from the player's chrome only (DECISIONS M2.1-b).
 
 **Step 4: Get packages.** `flutter pub get` in `workDir`.
 
-**Step 5: Build.** `flutter build web --release --base-href /app/ -t lib/tapframe_main.dart --dart-define=TAPFRAME=true --no-web-resources-cdn`. Add `--wasm` only when config `flutter.wasm` is true. Check each flag exists for the detected Flutter version and drop unsupported ones with a warning.
+**Step 5: Build.** `flutter build web --release --base-href /app/ --dart-define=TAPFRAME=true --no-web-resources-cdn`. Add `--wasm` only when config `flutter.wasm` is true. Check each flag exists for the detected Flutter version and drop unsupported ones with a warning. Rules for `--web-renderer` and `--no-wasm-dry-run`: DECISIONS M2.1-e (awaiting the user's approval; needed by M2.3).
 
-**Step 6: Remove Flutter's service worker.** Delete `flutter_service_worker.js` from `build/web` and remove its registration from `flutter_bootstrap.js` if present. Our runtime service worker serves everything.
+**Step 6: Remove Flutter's service worker.** Delete `flutter_service_worker.js` from `build/web` and remove the `serviceWorkerSettings` entry from the `_flutter.loader.load({...})` call in `flutter_bootstrap.js`, if present. When a custom `web/index.html` loads Flutter another way and the registration can't be found, warn. Our runtime service worker serves everything (DECISIONS M2.1-d).
 
 **Step 7: Status bar.** From config, else `#ffffff` / `dark-content`.
 
@@ -543,11 +543,18 @@ class Tapframe {
 }
 ```
 
-### Known risks (verify in Spike 2)
+### Known risks (verified in Spike 2)
 
-- Mouse drag doesn't scroll Flutter lists by default; the client script must convert mouse pointer events to touch-type pointer events.
-- CanvasKit download size; check first-load time against the 3 s goal.
-- Flag differences across Flutter versions (`--no-web-resources-cdn`, service worker behavior).
+- Mouse drag doesn't scroll Flutter lists by default; the client script must convert mouse pointer events to touch-type pointer events. Confirmed, and the conversion works (3 browsers, both versions).
+- CanvasKit download size; check first-load time against the 3 s goal. Measured: see the Spike 2 result and First-load measurement; 3.50.1 misses the goal on first frame (open performance gap).
+- Flag differences across Flutter versions (`--no-web-resources-cdn`, service worker behavior). Confirmed; see build steps 3, 5 and 6.
+
+### Known limitations (Spike 2)
+
+- Non-Latin scripts and emoji: Flutter fetches Noto fallback fonts from Google, which the runtime blocks, so such text may not render. Only Latin text was tested.
+- Package size: a 3.50.1 build is 14.5 MB packed (42 MB unpacked), over the 10 MB warning. Trimming debug symbols and unused renderer files is a later optimisation task (DECISIONS M2.1-h); nothing is removed without proving the app still works.
+- First load: 3.50.1 takes about 4 s to Flutter's first frame (goal 3 s). Recorded as a performance gap, not hidden by changing the goal (DECISIONS M2.1-g).
+- Flutter versions that still have `--web-renderer` (3.22.3 tested) use the HTML renderer on Android phone user agents unless told otherwise; see DECISIONS M2.1-e.
 
 ## Shims
 
@@ -697,7 +704,7 @@ Responsibilities:
 7. **Touch emulation** (only when `matchMedia('(pointer: fine)')` matches):
    - Draw a finger dot: a 28 px circle (`rgba(0,0,0,0.22)`, 2 px white border) that follows the mouse, shrinks to 22 px while pressed, and hides when the mouse leaves. Set `cursor: none` on `html`.
    - React Native apps: drag-to-scroll. On mouse down, find the nearest ancestor that scrolls (overflow auto or scroll, and content larger than its box). After 6 px of movement, scroll it with the pointer, then apply momentum on release (velocity decays by 0.95 per frame). If the pointer moved more than 6 px, cancel the next `click` in the capture phase.
-   - Flutter apps: in the capture phase, stop mouse pointer events and re-dispatch them on the same target as `PointerEvent`s with `pointerType: 'touch'`, `pointerId: 1`, `isPrimary: true` and the same coordinates. Spike 2 confirms Flutter accepts these.
+   - Flutter apps: in the capture phase, stop mouse pointer events and re-dispatch them on `event.composedPath()[0]` (not `event.target`, which is retargeted at shadow roots) as `PointerEvent`s with `pointerType: 'touch'`, `pointerId: 1`, `isPrimary: true` and the same coordinates. Spike 2 confirmed Flutter scrolls with these in Chromium, Firefox and WebKit on 3.22.3 and 3.50.1 (DECISIONS M2.1-f).
 8. **Phone feel.** CSS: `user-select: none` except in inputs and textareas, `-webkit-tap-highlight-color: transparent`, `overscroll-behavior: none` on `html` and `body`.
 9. **Errors.** `window.onerror` and `unhandledrejection` send `analytics.event` with name `app.error` and a short message (at most 200 characters, at most 20 per page). A `network.miss` message from the service worker is forwarded as `analytics.event` `{ name: 'network.miss', props: { url } }`.
 10. **Look fonts.** Inject `@font-face` rules that alias the family names `-apple-system`, `BlinkMacSystemFont`, `Segoe UI`, `Roboto`, `Helvetica Neue`, `Helvetica` and `Arial` to the look font (Roboto for the Android look, Inter for the iOS look), served from `/__tapframe/fonts/`. Never alias `system-ui` or `sans-serif` (Spike 1: browsers don't consistently let generic families be overridden).
@@ -1024,6 +1031,8 @@ Setup: build the fixture with the CLI, start `tapframe preview --no-open --file 
 
 The 3-second first-load goal is measured as: time from the play click to `app.started`, in `tapframe preview`, Chromium, browser cache cleared, no network throttling, 5 runs, **median** reported. Each run also logs a breakdown per phase: file fetch, unzip + hash check, worker cache write, app boot. Milestone 1 reports the numbers for `fixtures/expo-basic` and MommyColor. If the median is over 3 s, report the breakdown and stop; optimizing needs approval first.
 
+**Flutter apps (DECISIONS M2.1-g):** `app.started` arrives 0.6–1.4 s before Flutter draws anything, so for Flutter the user-facing measure is the play click to **Flutter's first visible frame**, with the same conditions and the same 3 s goal. `app.started` stays a separate lifecycle event and is still reported next to it. A median over 3 s is recorded as a performance gap (Spike 2: Flutter 3.50.1 at about 4 s) and optimised in a later approved task; the goal is not changed to fit.
+
 ### Visual tests
 
 `toHaveScreenshot` for the player chrome only (frame, status bar, sheets, banners) for each device and look, with the iframe replaced by a solid color.
@@ -1195,7 +1204,38 @@ These are the riskiest assumptions in the spec. Prove each one in a throwaway br
 - Does a `dependency_overrides` path package named `image_picker` replace the federated plugin cleanly?
 - Does Flutter web accept re-dispatched `PointerEvent`s with `pointerType: 'touch'` for drag scrolling?
 - First-load size and time for `fixtures/flutter-basic` with CanvasKit.
-- Result: *not run yet*
+- Result (2026-11-27, Windows 11, Flutter 3.22.3 / Dart 3.4.4 and 3.50.1 / Dart 3.14.0 (stable, 2026-11-20), Playwright 1.65.1). `fixtures/flutter-basic` doesn't exist yet (M2.6), so a throwaway app was used: a 200-item list, an `image_picker` call, the platform as Flutter sees it. Each build was packed with `@tapframe/core` as the CLI does (client injected, `app/` prefix) and played in `tapframe preview`. **Go, with the changes below. Approved by the user 2026-11-27: DECISIONS M2.1-a…d, f, g, h; M2.1-e (the two flag rules) awaits final approval.** Applied to the Flutter adapter's checkToolchain, build steps 3, 5 and 6, client.js and First-load measurement.
+
+  | Check | 3.22.3 | 3.50.1 |
+  | --- | --- | --- |
+  | Spec build command (step 5) accepted | ✔ | ✔ |
+  | `--no-web-resources-cdn`: CanvasKit loaded locally (no request leaves localhost) | ✔ | ✔ (`useLocalCanvasKit: true`) |
+  | Fallback font | ✘ Roboto fetched from `fonts.gstatic.com`; the runtime CSP blocks it and **no text renders**. ✔ when the build declares a `Roboto` font family (bundled TTF) | ✔ Flutter ≥ 3.47 bundles Roboto itself in no-CDN builds |
+  | Remove Flutter's service worker (delete `flutter_service_worker.js`, drop `serviceWorkerSettings` from `_flutter.loader.load` in `flutter_bootstrap.js`) | ✔ only the runtime's `sw.js` registered | ✔ (Flutter's worker is a self-unregistering stub, deprecated) |
+  | `debugDefaultTargetPlatformOverride` in the generated entrypoint, release build | **✘ app never starts** (uncaught `null`) | **✘ app never starts** ("Cannot modify debugDefaultTargetPlatformOverride in non-debug builds") |
+  | `dependency_overrides` path package `image_picker`: resolves, builds, `image_picker_for_web` / platform interface absent from `package_config.json` and `main.dart.js`, call reaches the stand-in | ✔ | ✔ |
+  | `--dart-define=TAPFRAME=true` visible to the app | ✔ | ✔ |
+  | Mouse drag scrolls the list (Chromium, Firefox, WebKit) | ✘ (as expected) | ✘ (as expected) |
+  | Mouse pointers re-dispatched as `pointerType: 'touch'` (capture phase, on `composedPath()[0]`) scroll the list | ✔ 3 browsers | ✔ 3 browsers |
+  | `.tapframe` size (unpacked) | 7.8 MB (23 MB) | 14.5 MB (42 MB; pack warns > 10 MB) |
+  | First load, Chromium, 5 runs, median: play click → `app.started` / → first Flutter frame | 2.0 s / 2.8 s (with Roboto) | 2.6 s / 4.0 s |
+  | First-load breakdown (median): fetch · unzip + hash · cache write · app boot | 76 · 991 · 200 · 500 ms | 124 · 1193 · 356 · 523 ms |
+
+  **Findings to carry forward:** `app.started` fires before Flutter draws its first frame (0.8–1.4 s later), so the 3 s goal is met on the spec's metric but not on what a visitor sees with 3.50.1. Of 3.50.1's 42 MB, 8.6 MB are `*.symbols` files and 16.5 MB are renderer variants (`skwasm*`, `wimp`, `webparagraph`) that a non-`--wasm` build likely doesn't load (not verified). 3.22.3 defaults to `--web-renderer auto` (CanvasKit on desktop); the flag and `--pwa-strategy` no longer exist in 3.50.1, which adds `--web-content-hash` and `--[no-]wasm-dry-run`. Dart 3.4's `js_interop` rejects `.toJS` on functions returning `Future` (3.14 allows it), so Dart shims must be written against the minimum Dart. `package:flutter/material.dart` is deprecated since 3.47 in favour of the `material_ui` package (still works). Only Latin text was tested: Noto fallback fonts for other scripts and emoji would still be fetched from gstatic and blocked.
+
+  **Final checks (2026-11-27, same harness, same packed builds, `tapframe preview`):** 3.22.3 + Roboto and 3.50.1 both render, see `TAPFRAME=true`, reach the `image_picker` stand-in, register only the runtime's `sw.js`, make no request outside localhost and scroll with the touch conversion (not with plain mouse drag) in Chromium, Firefox and WebKit. First load, Chromium, median of 5, click → `app.started` / → first frame: 3.22.3 + Roboto 1.6 s / 2.2 s; 3.50.1 2.6 s / 4.1 s (runs 2.8–5.3 s to first frame). Both runs agree with the table: 3.22.3 meets the 3 s goal on both measures, 3.50.1 only on `app.started`.
+
+  **Renderer and flag checks (2026-11-27, build served at `/app/` with every non-local request blocked, Playwright device profiles):**
+
+  | Build | Desktop Chromium | Chromium, Pixel 7 profile | Desktop Firefox |
+  | --- | --- | --- | --- |
+  | 3.22.3, default renderer (`auto`) | CanvasKit, local | **HTML renderer** (no CanvasKit; DOM text in the host's system font, not Roboto); renders | CanvasKit, local |
+  | 3.22.3, `--web-renderer canvaskit` | **✘ app never starts**: CanvasKit fetched from `www.gstatic.com` despite `--no-web-resources-cdn` (the local `canvaskit/` files are in the build but not used) | ✘ same | ✘ same |
+  | 3.50.1, `--no-wasm-dry-run` | CanvasKit, local; the "Wasm dry run" message is gone from the build output | CanvasKit, local | CanvasKit, local |
+
+  The iPhone 15 profile (Playwright WebKit on Windows) started in every build, but its request log was inconsistent between runs, so no renderer conclusion is drawn for it. The `--no-wasm-dry-run` build was not faster (166 s against 81 s for the earlier build with the dry run; one run each, so no timing claim either way).
+
+  **Not tested:** real Safari / iOS and real Android phones (D9); `--wasm` builds; non-Latin text and emoji; the user's own Flutter app (D7).
 
 ### Spike 3: Service worker in a cross-origin iframe (Milestone 0)
 

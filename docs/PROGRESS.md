@@ -6,6 +6,47 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M2.1: Spike 2, Flutter release web build (2026-11-27)
+
+**Status:** ☑ approved 2026-11-27 (M2.1-a…d, f, g, h); M2.1-e (two flag rules) awaits final approval and is needed by M2.3 only.
+
+**Requirement:** Spec › Spikes › Spike 2 on the minimum candidate (Flutter 3.22, latest patch 3.22.3) and the current stable (3.50.1, released 2026-11-20). Acceptance: results in the spec, minimum Flutter version decided.
+
+**Plan:** install both SDKs side by side → throwaway spike app → per SDK: spec build command, service worker removal, platform override, `image_picker` override → pack with `@tapframe/core`, play in `tapframe preview` → Playwright in 3 browsers (render, `--dart-define`, picker stand-in, registered workers, outgoing requests, mouse vs re-dispatched touch drag, screenshot) → first load (Chromium, 5 runs) → results into the spec.
+
+**Files affected:** spec › Flutter adapter (checkToolchain, build steps 3, 5, 6, Known risks, new Known limitations), client.js (touch target), First-load measurement (Flutter metric), Spike 2 › Result (table, findings, final checks, renderer and flag checks); DECISIONS M2.1-a…h + M2.1 approval; new `packages/adapter-flutter/assets/fonts/` (`Roboto-Regular.ttf`, `LICENSE.txt`, `NOTICE.md`); `.gitattributes` (`*.ttf binary`); this file, ROADMAP, SECURITY. Spike code outside the repo (session scratchpad `spike2/`: `src/lib/main.dart`, `src/lib/tapframe_main.dart`, `stub_image_picker/`, `pack.mjs`, `run.mjs`, `bare.mjs`).
+
+**Setup:** official SDK zips (SHA-256 matched Flutter's release manifest) in `D:\flutter-sdks\3.22.3` and `D:\flutter-sdks\3.50.1`; both extracted trees were verified file by file against the zips' CRC-32 (10,732 and 19,010 files, 0 missing, 0 different) and the zips deleted. `D:\flutter` (3.38.3) and PATH untouched; all Flutter commands ran with `--suppress-analytics`. Free space on D: after setup ~3.5 GB.
+
+**Results (details in the spec):**
+
+- Build command, `--no-web-resources-cdn` (CanvasKit local), `--dart-define`, `image_picker` override, service worker removal: ✔ on both.
+- **Platform override entrypoint (step 3): ✘ on both**: the app never starts in a release build (3.50.1 says "Cannot modify debugDefaultTargetPlatformOverride in non-debug builds"). Builds with the app's own `main.dart` work. → M2.1-b.
+- **3.22.3 renders no text in the runtime**: Roboto is fetched from `fonts.gstatic.com` and blocked by the runtime CSP (`connect-src 'self'`). Declaring a `Roboto` family with the bundled TTF fixes it (no outgoing requests, text visible, 3 browsers). Flutter bundles Roboto itself from 3.47.0 (commit `a12f3611cac`, 2026-05-04). → M2.1-c.
+- Touch re-dispatch scrolls a Flutter list in Chromium, Firefox and WebKit on both versions; plain mouse drag doesn't.
+- First load (Chromium, median of 5, click → `app.started` / first frame): 3.22.3 + Roboto 2.0 s / 2.8 s; 3.50.1 2.6 s / 4.0 s. → M2.1-g.
+- Size: 3.22.3 7.8 MB `.tapframe` (23 MB unpacked); 3.50.1 14.5 MB (42 MB; pack warns > 10 MB). → M2.1-h.
+
+**Spike harness issue found and fixed:** Dart 3.4 rejects `.toJS` on a function returning `Future`; the spike's JS hook was changed to return `void`. Relevant to the Dart shims (M2.4): write against Dart 3.4.
+
+**Tests performed:** builds on both SDKs (with and without the override entrypoint, with and without a declared Roboto family); bare static serving (no runtime) with gstatic reachable and blocked; runtime runs in 3 browsers for 3.22.3, 3.22.3 + Roboto, 3.50.1; screenshots checked by eye.
+
+**Changes after the user's review (2026-11-27):**
+
+- Spec updated with the approved decisions: minimum 3.22 confirmed; build step 3 is now the Roboto fallback (Flutter < 3.47, only when the app declares no `Roboto` family) and the platform override is dropped; step 5 builds the app's own entrypoint (no `-t`); step 6 names exactly what is removed; client.js re-dispatches on `composedPath()[0]`; First-load measurement uses Flutter's first visible frame for Flutter, with `app.started` reported separately and the 3 s goal unchanged; Known limitations list non-Latin/emoji fonts, the 14.5 MB size, the 3.50.1 first-frame gap and the Android renderer issue.
+- Roboto font committed with its licence: Roboto 2.137 from the Flutter 3.50.1 SDK (byte-identical to the spike's copy, SHA-256 `79e85140…5816d95`; its name table states "Copyright 2011 Google Inc." and Apache-2.0), `LICENSE.txt` (Apache-2.0 terms) and `NOTICE.md` (copyright, licence, trademark, source, hash, limitation). Not wired into any build yet (M2.3).
+- Fixed this entry's SDK paths, which had been saved with control characters instead of backslashes.
+
+**Final checks (2026-11-27):** the same harness against the same packed builds in `tapframe preview`. 3.22.3 + Roboto and 3.50.1: render, `TAPFRAME=true`, picker stand-in, only the runtime's `sw.js`, no request outside localhost, touch drag scrolls and mouse drag doesn't, in Chromium, Firefox and WebKit. First load (Chromium, median of 5, click → `app.started` / first frame): 3.22.3 + Roboto 1.6 s / 2.2 s; 3.50.1 2.6 s / 4.1 s.
+
+**Flag-rule checks for M2.1-e (2026-11-27):** the `flutter build web -h` output of 3.22.3 shows `--web-renderer` defaults to `auto` = "HTML renderer on mobile devices, CanvasKit on desktop". With the build served at `/app/` and all non-local requests blocked: 3.22.3 default build → HTML renderer on the Pixel 7 profile (renders, system font); 3.22.3 with `--web-renderer canvaskit` → CanvasKit fetched from `www.gstatic.com`, app never starts (Chromium, Firefox, desktop and Pixel 7); 3.50.1 with `--no-wasm-dry-run` → works, CanvasKit local everywhere, dry-run message gone, no speed-up seen (166 s vs 81 s, one run each). Results in the spec and DECISIONS M2.1-e.
+
+**Remaining issues:** M2.1-e awaits final approval (blocks M2.3, not M2.2). Performance gap: 3.50.1 first frame ~4 s against the 3 s goal (later optimisation task, needs approval). Size: 14.5 MB for 3.50.1 (later optimisation task, needs approval). Not tested: real Safari/iOS and real Android phones (D9), `--wasm`, non-Latin text and emoji, the touch conversion under the HTML renderer, Flutter 3.47–3.49 without the bundled font, the user's Flutter app (D7). D: has ~3.9 GB free.
+
+**Approval:** approved by the user 2026-11-27 with M2.1-a…d, f, g, h; M2.1-e pending (exact rules sent).
+
+---
+
 ## M1.14: MommyColor check (2026-11-27)
 
 **Status:** ⏸ deferred by the user 2026-11-27 ("currently we don't have to test the app MommyColor, jump to next phase"). Not started; D6 (MommyColor path) still open. MommyColor is still part of M3.7 (Phase 1 final acceptance). Logged in DECISIONS (M1.14 deferred). Next: Milestone 2, M2.1.
