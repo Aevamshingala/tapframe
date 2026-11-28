@@ -62,7 +62,20 @@ importers:
         specifier: 7.8.6
         version: 7.8.6
 
-  packages/adapter-flutter: {}
+  packages/adapter-flutter:
+    dependencies:
+      '@tapframe/core':
+        specifier: workspace:*
+        version: link:../core
+      '@tapframe/schema':
+        specifier: workspace:*
+        version: link:../schema
+      execa:
+        specifier: 9.6.1
+        version: 9.6.1
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
   packages/bridge-client:
     devDependencies:

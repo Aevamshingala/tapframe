@@ -516,7 +516,7 @@ The platform override entrypoint that used to be step 3 (`debugDefaultTargetPlat
 
 **Step 4: Get packages.** `flutter pub get` in `workDir`.
 
-**Step 5: Build.** `flutter build web --release --base-href /app/ --dart-define=TAPFRAME=true --no-web-resources-cdn`. Add `--wasm` only when config `flutter.wasm` is true. Check each flag exists for the detected Flutter version and drop unsupported ones with a warning. Rules for `--web-renderer` and `--no-wasm-dry-run`: DECISIONS M2.1-e (awaiting the user's approval; needed by M2.3).
+**Step 5: Build.** `flutter build web --release --base-href /app/ --dart-define=TAPFRAME=true --no-web-resources-cdn`. Add `--wasm` only when config `flutter.wasm` is true. Check each flag exists for the detected Flutter version and drop unsupported ones with a warning. Never pass `--web-renderer` (a forced `canvaskit` on 3.22 downloads CanvasKit from Google despite `--no-web-resources-cdn`). Add `--no-wasm-dry-run` when the detected version has it (DECISIONS M2.1-e).
 
 **Step 6: Remove Flutter's service worker.** Delete `flutter_service_worker.js` from `build/web` and remove the `serviceWorkerSettings` entry from the `_flutter.loader.load({...})` call in `flutter_bootstrap.js`, if present. When a custom `web/index.html` loads Flutter another way and the registration can't be found, warn. Our runtime service worker serves everything (DECISIONS M2.1-d).
 

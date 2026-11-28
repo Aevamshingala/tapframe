@@ -6,9 +6,35 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M2.2: `adapter-flutter` detect, toolchain, app info, scan (2026-11-27 – 2026-11-28)
+
+**Status:** ☑ approved 2026-11-28 with M2.2-a…c. Committed on its own.
+
+**Requirement:** spec › Flutter adapter › detect, checkToolchain, readAppInfo, scan. Acceptance (ROADMAP): tests on fake `pubspec.yaml` / `pubspec.lock` / `package_config.json`, one per scan rule, plus the version-mismatch note text.
+
+**Files (new or changed):** `packages/adapter-flutter/package.json` (build/test scripts, exports, deps `@tapframe/core`, `@tapframe/schema`, `execa@9.6.1`, `yaml@2.9.1`), `vitest.config.ts`, `src/run.ts` (injectable runner, 300 s timeout), `src/pubspec.ts` (YAML reading, failsafe schema), `src/detect.ts`, `src/versions.ts` (version parser, pub caret "major"), `src/toolchain.ts` (`flutter --version --machine`, minimum 3.22), `src/app-info.ts` (name/version from pubspec, id from Gradle `applicationId`), `src/registry.ts` (13 plugins), `src/scan.ts` (rules 1–5, temp-copy `pub get`), `src/index.ts` (`flutterAdapter` without `build`), `src/adapter.test.ts`; `pnpm-lock.yaml` (links only, no new packages).
+
+**Tests and results:**
+
+- Unit tests: 32/32 pass (`pnpm --filter @tapframe/adapter-flutter exec vitest run`): detect (block and flow style, dev-only and non-SDK flutter, invalid YAML); checkToolchain (real 3.22.3 and 3.50.1 output, < 3.22 message, pre-releases, banner before the JSON, spec "not found" text, broken SDK); readAppInfo (Gradle Kotlin/Groovy, comments, computed ids, version kept as text); scan rules 1–5 each, the exact note `tapframe supports image_picker 1.x; you have 0.8.x`, SDK packages ignored, dev_dependencies not scanned, relative and `file:` rootUris, version without a lock, missing package, no `pub get` for SDK-only apps, temp-copy `pub get` (project untouched, copy deleted, path deps absolute, `flutter:` dropped), `pub get` failure; versions.
+- Smoke test on the real SDKs (PATH pointed at `D:\flutter-sdks\3.22.3\bin` and `\3.50.1\bin`; `D:\flutter` not used): execa finds `flutter.bat`; checkToolchain ok on both; the spike app is detected, its app info read, `image_picker` (path override) reported `shimmed`; a real `flutter pub get` temp copy for a project without `.dart_tool` gave the same result (~13 s) and left the project unchanged.
+- Prettier run on the package.
+
+- Workspace checks (2026-11-28): `pnpm typecheck` 19/19 tasks ok; `pnpm lint` no issues; `pnpm test` 19/19 tasks, 887 tests pass (adapter-flutter 32).
+
+**Security:** see SECURITY change log (M2.2): pub get only in an OS temp copy of the pubspec files, project never written, copy deleted; YAML failsafe schema; Gradle files read as text. No runtime or player change.
+
+**Not in M2.2:** wiring the Flutter adapter into the CLI (`doctor`, `build`): M2.3.
+
+**Open points:** `shims.<pkg>.mode: "noop"` doesn't apply to Flutter (no generic Dart no-op); scan ignores it without telling the user. Pub workspaces (`resolution: workspace`) aren't supported: `pub get` in the temp copy fails with pub's own message. Flutter commands run without `--suppress-analytics` (the spec's command as written); possible follow-up proposal.
+
+**Approval:** approved by the user 2026-11-28 with M2.2-a…c. M2.1-e (both flag rules) approved at the same time and applied to the spec; M2.3 is unblocked.
+
+---
+
 ## M2.1: Spike 2, Flutter release web build (2026-11-27)
 
-**Status:** ☑ approved 2026-11-27 (M2.1-a…d, f, g, h); M2.1-e (two flag rules) awaits final approval and is needed by M2.3 only.
+**Status:** ☑ approved 2026-11-27 (M2.1-a…d, f, g, h); M2.1-e (two flag rules) approved 2026-11-28.
 
 **Requirement:** Spec › Spikes › Spike 2 on the minimum candidate (Flutter 3.22, latest patch 3.22.3) and the current stable (3.50.1, released 2026-11-20). Acceptance: results in the spec, minimum Flutter version decided.
 
@@ -41,9 +67,9 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 **Flag-rule checks for M2.1-e (2026-11-27):** the `flutter build web -h` output of 3.22.3 shows `--web-renderer` defaults to `auto` = "HTML renderer on mobile devices, CanvasKit on desktop". With the build served at `/app/` and all non-local requests blocked: 3.22.3 default build → HTML renderer on the Pixel 7 profile (renders, system font); 3.22.3 with `--web-renderer canvaskit` → CanvasKit fetched from `www.gstatic.com`, app never starts (Chromium, Firefox, desktop and Pixel 7); 3.50.1 with `--no-wasm-dry-run` → works, CanvasKit local everywhere, dry-run message gone, no speed-up seen (166 s vs 81 s, one run each). Results in the spec and DECISIONS M2.1-e.
 
-**Remaining issues:** M2.1-e awaits final approval (blocks M2.3, not M2.2). Performance gap: 3.50.1 first frame ~4 s against the 3 s goal (later optimisation task, needs approval). Size: 14.5 MB for 3.50.1 (later optimisation task, needs approval). Not tested: real Safari/iOS and real Android phones (D9), `--wasm`, non-Latin text and emoji, the touch conversion under the HTML renderer, Flutter 3.47–3.49 without the bundled font, the user's Flutter app (D7). D: has ~3.9 GB free.
+**Remaining issues:** M2.1-e approved 2026-11-28. Performance gap: 3.50.1 first frame ~4 s against the 3 s goal (later optimisation task, needs approval). Size: 14.5 MB for 3.50.1 (later optimisation task, needs approval). Not tested: real Safari/iOS and real Android phones (D9), `--wasm`, non-Latin text and emoji, the touch conversion under the HTML renderer, Flutter 3.47–3.49 without the bundled font, the user's Flutter app (D7). D: has ~3.9 GB free.
 
-**Approval:** approved by the user 2026-11-27 with M2.1-a…d, f, g, h; M2.1-e pending (exact rules sent).
+**Approval:** approved by the user 2026-11-27 with M2.1-a…d, f, g, h; M2.1-e approved 2026-11-28.
 
 ---
 
