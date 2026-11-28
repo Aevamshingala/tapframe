@@ -9,7 +9,7 @@ import { PLAYGROUND_DIR, RUNTIME_DIR } from '../assets.js';
 import { CliError, EXIT, type ExitCode } from '../errors.js';
 import type { Logger } from '../logger.js';
 import { listen, runtimeHeaders, staticHandler, type RunningServer } from '../serve.js';
-import { buildProject, type BuildAdapter } from './build.js';
+import { buildProject, type BuildAdapters } from './build.js';
 
 export const PLAYGROUND_PORT = 4280;
 export const RUNTIME_PORT = 4281;
@@ -25,7 +25,7 @@ export type ServeDeps = {
   openUrl?: (url: string) => void;
   /** Resolves when the servers should stop. Default: Ctrl+C / SIGTERM. */
   untilStopped?: () => Promise<void>;
-  buildAdapter?: BuildAdapter;
+  buildAdapter?: BuildAdapters;
 };
 
 export type PreviewOptions = {

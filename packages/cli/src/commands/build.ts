@@ -12,6 +12,7 @@ import {
   readAppInfo,
   scan,
 } from '@tapframe/adapter-expo';
+import * as flutter from '@tapframe/adapter-flutter';
 import {
   createWorkspace,
   injectClient,
@@ -25,7 +26,7 @@ import {
 } from '@tapframe/core';
 import { devices } from '@tapframe/devices';
 import type { Look } from '../args.js';
-import { SHIMS_DIR } from '../assets.js';
+import { DART_SHIMS_DIR, FLUTTER_FONTS_DIR, SHIMS_DIR } from '../assets.js';
 import { loadProjectConfig } from '../config.js';
 import { CliError, EXIT, type ExitCode } from '../errors.js';
 import type { Logger } from '../logger.js';
@@ -46,10 +47,13 @@ export type BuildOptions = {
   cliVersion: string;
 };
 
+export type Framework = 'expo' | 'react-native' | 'flutter';
+
 /** Everything the pipeline calls into the adapter for; tests pass fakes. */
 export type BuildAdapter = {
-  detectProject(dir: string): Promise<'expo' | 'react-native' | false>;
-  assertExpoInstalled(dir: string): void;
+  detectProject(dir: string): Promise<Framework | false>;
+  /** React Native without Expo: Expo must still be installed (Expo adapter only). */
+  assertExpoInstalled?(dir: string): void;
   checkToolchain(dir: string): Promise<{ ok: boolean; message?: string }>;
   readAppInfo(dir: string): Promise<{ name: string; id: string; version: string }>;
   scan(dir: string, config?: Config): Promise<ModuleReport[]>;
@@ -64,6 +68,56 @@ export const expoBuildAdapter = (shimsDir = SHIMS_DIR): BuildAdapter => ({
   scan,
   build: createExpoAdapter({ shimsDir }).build,
 });
+
+export const flutterBuildAdapter = (
+  dirs: { shimsDir: string; fontsDir: string } = {
+    shimsDir: DART_SHIMS_DIR,
+    fontsDir: FLUTTER_FONTS_DIR,
+  },
+): BuildAdapter => ({
+  detectProject: async (dir) => ((await flutter.detectProject(dir)) ? 'flutter' : false),
+  checkToolchain: (dir) => flutter.checkToolchain(dir),
+  readAppInfo: (dir) => flutter.readAppInfo(dir),
+  scan: (dir, config) => flutter.scan(dir, config),
+  build: flutter.createFlutterAdapter(dirs).build,
+});
+
+/** One adapter, or several asked in order (the first that detects the project is used). */
+export type BuildAdapters = BuildAdapter | readonly BuildAdapter[];
+
+/** The CLI's adapters, in detection order: Expo / React Native, then Flutter. */
+export const defaultBuildAdapters = (): readonly BuildAdapter[] => [
+  expoBuildAdapter(),
+  flutterBuildAdapter(),
+];
+
+export const FRAMEWORK_NAMES: Readonly<Record<Framework, string>> = {
+  expo: 'Expo',
+  'react-native': 'React Native',
+  flutter: 'Flutter',
+};
+
+export const NO_PROJECT_FIX =
+  "Run the command in your app's root folder: the one whose package.json lists expo (or react-native and react-native-web), or whose pubspec.yaml depends on flutter.";
+
+/** The first adapter that detects the project, with its framework; exit 3 when none does. */
+export async function detectFramework(
+  projectDir: string,
+  adapters: BuildAdapters,
+): Promise<{ adapter: BuildAdapter; framework: Framework }> {
+  const list: readonly BuildAdapter[] = Array.isArray(adapters)
+    ? adapters
+    : [adapters as BuildAdapter];
+  for (const adapter of list) {
+    const framework = await adapter.detectProject(projectDir);
+    if (framework) return { adapter, framework };
+  }
+  throw new CliError(
+    EXIT.unsupported,
+    `No Expo, React Native or Flutter project found in ${projectDir}.`,
+    NO_PROJECT_FIX,
+  );
+}
 
 export type BuildResult = { path: string; bytes: number; buildId: string };
 
@@ -170,7 +224,7 @@ export async function collectSeeds(
 export function buildManifest(input: {
   config: Config;
   app: { name: string; id: string; version: string };
-  framework: 'expo' | 'react-native';
+  framework: Framework;
   buildId: string;
   createdAt: string;
   cliVersion: string;
@@ -228,7 +282,7 @@ const formatSize = (bytes: number) =>
 export async function buildProject(
   opts: BuildOptions,
   log: Logger,
-  adapter: BuildAdapter = expoBuildAdapter(),
+  adapters: BuildAdapters = defaultBuildAdapters(),
   now: () => Date = () => new Date(),
 ): Promise<BuildResult> {
   const projectDir = resolve(opts.projectDir);
@@ -248,18 +302,12 @@ export async function buildProject(
   }
 
   // 2. Framework and toolchain.
-  const framework = await adapter.detectProject(projectDir);
-  if (!framework) {
-    throw new CliError(
-      EXIT.unsupported,
-      `No Expo or React Native project found in ${projectDir}.`,
-      "Run tapframe build in your app's root folder, the one whose package.json lists expo (or react-native and react-native-web).",
-    );
-  }
-  if (framework === 'react-native') await adapter.assertExpoInstalled(projectDir);
+  const { adapter, framework } = await detectFramework(projectDir, adapters);
+  if (framework === 'react-native') await adapter.assertExpoInstalled?.(projectDir);
   const toolchain = await adapter.checkToolchain(projectDir);
+  const tool = framework === 'flutter' ? 'Flutter' : 'Expo';
   if (!toolchain.ok) {
-    throw new CliError(EXIT.toolchain, toolchain.message ?? 'The Expo toolchain is missing.');
+    throw new CliError(EXIT.toolchain, toolchain.message ?? `The ${tool} toolchain is missing.`);
   }
 
   // 4 (before copying anything). Blocking modules stop the build.
@@ -295,10 +343,15 @@ export async function buildProject(
 
   // 3. Workspace.
   const buildId = newBuildId(now().getTime());
-  const workDir = await createWorkspace({ projectDir, buildId, linkNodeModules: true });
+  // Only Expo links node_modules (build pipeline step 3).
+  const workDir = await createWorkspace({
+    projectDir,
+    buildId,
+    linkNodeModules: framework !== 'flutter',
+  });
   try {
     // 5. Framework build.
-    log.info(`Building the web app with Expo (this can take a few minutes)…`);
+    log.info(`Building the web app with ${tool} (this can take a few minutes)…`);
     const output = await adapter.build({ projectDir, workDir, config, buildId, log });
     // 6. Client scripts.
     await injectClient(output.webDir);
@@ -343,9 +396,9 @@ export async function buildProject(
 export async function runBuild(
   opts: BuildOptions,
   log: Logger,
-  adapter?: BuildAdapter,
+  adapters?: BuildAdapters,
 ): Promise<ExitCode> {
-  const result = await buildProject(opts, log, adapter);
+  const result = await buildProject(opts, log, adapters);
   const shown = relative(resolve(opts.projectDir), result.path);
   log.success(
     `Built ${shown.startsWith('..') ? result.path : shown} (${formatSize(result.bytes)})`,

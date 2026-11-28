@@ -37,6 +37,30 @@ export async function scan(
   config?: Config,
   deps: ScanDeps = {},
 ): Promise<ModuleReport[]> {
+  return (await scanProject(projectDir, deps)).map((m) => {
+    const report: ModuleReport = { ...m };
+    delete (report as ScannedModule).version;
+    return report;
+  });
+}
+
+/** A scan report plus the installed version (build step 1 picks the shim folder by its major). */
+export type ScannedModule = ModuleReport & { version?: string };
+
+/** Packages the app overrides itself, in pubspec.yaml or pubspec_overrides.yaml (build step 2). */
+export async function userOverrides(projectDir: string): Promise<Set<string>> {
+  const names = new Set<string>();
+  for (const file of ['pubspec.yaml', 'pubspec_overrides.yaml']) {
+    const value = await readYamlFile(join(projectDir, file));
+    for (const name of Object.keys(obj(obj(value).dependency_overrides))) names.add(name);
+  }
+  return names;
+}
+
+export async function scanProject(
+  projectDir: string,
+  deps: ScanDeps = {},
+): Promise<ScannedModule[]> {
   const pubspec = await readPubspec(projectDir);
   if (!pubspec) {
     throw new CoreError(
@@ -50,19 +74,45 @@ export async function scan(
   const res = entries.some(([, spec]) => !isSdkDependency(spec))
     ? await resolvePackages(projectDir, deps.run ?? runProcess)
     : { dirs: new Map(), locked: new Map() };
-  const reports: ModuleReport[] = [];
-  for (const [name, spec] of entries) reports.push(await scanOne(name, spec, res));
+  const overridden = await userOverrides(projectDir);
+  const reports: ScannedModule[] = [];
+  for (const [name, spec] of entries) {
+    reports.push(await scanOne(name, spec, res, overridden.has(name)));
+  }
   return reports;
 }
 
-async function scanOne(name: string, spec: unknown, res: Resolution): Promise<ModuleReport> {
+/** Note for a registry plugin the app overrides itself: its override wins (build step 2). */
+export const OWN_OVERRIDE_NOTE =
+  "Your dependency_overrides entry is used, so tapframe doesn't shim it.";
+
+async function scanOne(
+  name: string,
+  spec: unknown,
+  res: Resolution,
+  overridden: boolean,
+): Promise<ScannedModule> {
   if (isSdkDependency(spec)) return { name, status: 'ignored', note: 'Flutter SDK package' };
   const dir = res.dirs.get(name);
   const own = dir ? await readPackagePubspec(dir) : null;
   const version = res.locked.get(name) ?? str(own?.version);
-
-  // 1–2. Shim registry, for the locked major only.
   const entry = REGISTRY[name];
+  const r = scanRules(name, dir, own, version, entry && !overridden ? entry : undefined);
+  const withNote =
+    entry && overridden
+      ? { ...r, note: r.note ? `${r.note}. ${OWN_OVERRIDE_NOTE}` : OWN_OVERRIDE_NOTE }
+      : r;
+  return version ? { ...withNote, version } : withNote;
+}
+
+function scanRules(
+  name: string,
+  dir: string | undefined,
+  own: Record<string, unknown> | null,
+  version: string | undefined,
+  entry: (typeof REGISTRY)[string] | undefined,
+): ModuleReport {
+  // 1–2. Shim registry, for the locked major only.
   if (entry) {
     const label = version ? majorLabel(version) : null;
     if (!label) {

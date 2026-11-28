@@ -11,7 +11,13 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { run } from './cli.js';
 import { SHIMS_DIR } from './assets.js';
-import { newBuildId, outputFileName, projectPath, type BuildAdapter } from './commands/build.js';
+import {
+  newBuildId,
+  outputFileName,
+  projectPath,
+  type BuildAdapter,
+  type BuildAdapters,
+} from './commands/build.js';
 
 let dir: string;
 beforeEach(async () => {
@@ -57,7 +63,7 @@ function fakeAdapter(over: Partial<BuildAdapter> = {}) {
   return { adapter, contexts };
 }
 
-async function cli(argv: string[], adapter: BuildAdapter = fakeAdapter().adapter) {
+async function cli(argv: string[], adapter: BuildAdapters = fakeAdapter().adapter) {
   const out: string[] = [];
   const err: string[] = [];
   const code = await run(
@@ -218,11 +224,56 @@ describe('tapframe build: the pipeline', () => {
   });
 });
 
+describe('tapframe build: Flutter (M2.3)', () => {
+  it('the first adapter that detects the project builds it; framework flutter, no node_modules link', async () => {
+    await write('node_modules/x/package.json', { name: 'x' });
+    const expo = fakeAdapter({ detectProject: async () => false });
+    let linked: boolean | undefined;
+    const flutter = fakeAdapter({
+      detectProject: async () => 'flutter',
+      scan: async () => [
+        { name: 'flutter', status: 'ignored', note: 'Flutter SDK package' },
+        { name: 'image_picker', status: 'shimmed', shim: 'camera' },
+      ],
+      build: async (ctx) => {
+        linked = (await readdir(ctx.workDir)).includes('node_modules');
+        const webDir = join(ctx.workDir, 'build', 'web');
+        await mkdir(webDir, { recursive: true });
+        await writeFile(join(webDir, 'index.html'), '<html><head></head><body></body></html>');
+        return { webDir, statusBar: { style: 'dark-content', background: '#ffffff' } };
+      },
+    });
+    const r = await cli(['build'], [expo.adapter, flutter.adapter]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('Building the web app with Flutter');
+    expect(linked).toBe(false);
+    const file = await built();
+    expect(file.manifest).toMatchObject({
+      framework: 'flutter',
+      shims: { image_picker: { shim: 'camera' } },
+    });
+    expect([...file.files.keys()]).toEqual(['app/index.html']);
+  });
+
+  it('4: the Flutter toolchain message from the adapter', async () => {
+    const r = await cli(
+      ['build'],
+      fakeAdapter({
+        detectProject: async () => 'flutter',
+        checkToolchain: async () => ({ ok: false, message: 'Flutter SDK not found.' }),
+      }).adapter,
+    );
+    expect(r.code).toBe(4);
+    expect(r.err).toContain('Flutter SDK not found.');
+  });
+});
+
 describe('tapframe build: exit codes', () => {
-  it('3: no Expo / React Native project', async () => {
+  it('3: no Expo, React Native or Flutter project', async () => {
     const r = await cli(['build'], fakeAdapter({ detectProject: async () => false }).adapter);
     expect(r.code).toBe(3);
-    expect(r.err).toContain('No Expo or React Native project found');
+    expect(r.err).toContain('No Expo, React Native or Flutter project found');
+    expect(r.err).toContain('pubspec.yaml depends on flutter');
   });
 
   it("3: bare React Native without expo (the adapter's message)", async () => {

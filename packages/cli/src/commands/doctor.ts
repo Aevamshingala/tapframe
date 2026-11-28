@@ -1,10 +1,15 @@
 // `tapframe doctor` (spec › CLI package › Commands): run the adapter's scan() and print each
 // dependency as works on web, shimmed or blocking. Exit 1 if anything blocks, else 0.
-import { detectProject, scan } from '@tapframe/adapter-expo';
 import type { ModuleReport } from '@tapframe/core';
 import { loadProjectConfig } from '../config.js';
-import { CliError, EXIT, type ExitCode } from '../errors.js';
+import { EXIT, type ExitCode } from '../errors.js';
 import type { Io, Logger } from '../logger.js';
+import {
+  defaultBuildAdapters,
+  detectFramework,
+  FRAMEWORK_NAMES,
+  type BuildAdapters,
+} from './build.js';
 
 export type DoctorOptions = { projectDir: string; json?: boolean };
 
@@ -16,17 +21,15 @@ const LABELS: Record<ModuleReport['status'], string> = {
 };
 
 /** `log` carries messages; with --json it writes to stderr so stdout holds only the JSON. */
-export async function runDoctor(opts: DoctorOptions, log: Logger, io: Io): Promise<ExitCode> {
+export async function runDoctor(
+  opts: DoctorOptions,
+  log: Logger,
+  io: Io,
+  adapters: BuildAdapters = defaultBuildAdapters(),
+): Promise<ExitCode> {
   const { config } = await loadProjectConfig(opts.projectDir, log);
-  const framework = await detectProject(opts.projectDir);
-  if (!framework) {
-    throw new CliError(
-      EXIT.unsupported,
-      `No Expo or React Native project found in ${opts.projectDir}.`,
-      "Run tapframe doctor in your app's root folder, the one whose package.json lists expo (or react-native and react-native-web).",
-    );
-  }
-  const modules = await scan(opts.projectDir, config);
+  const { adapter, framework } = await detectFramework(opts.projectDir, adapters);
+  const modules = await adapter.scan(opts.projectDir, config);
   const blocking = modules.filter((m) => m.status === 'blocking').length;
 
   if (opts.json) {
@@ -34,7 +37,7 @@ export async function runDoctor(opts: DoctorOptions, log: Logger, io: Io): Promi
     return blocking > 0 ? EXIT.doctorBlocking : EXIT.ok;
   }
 
-  const name = framework === 'expo' ? 'Expo' : 'React Native';
+  const name = FRAMEWORK_NAMES[framework];
   log.info(
     `${name} project: ${modules.length} ${modules.length === 1 ? 'dependency' : 'dependencies'}`,
   );

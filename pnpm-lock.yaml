@@ -88,6 +88,9 @@ importers:
       '@tapframe/adapter-expo':
         specifier: workspace:*
         version: link:../adapter-expo
+      '@tapframe/adapter-flutter':
+        specifier: workspace:*
+        version: link:../adapter-flutter
       '@tapframe/core':
         specifier: workspace:*
         version: link:../core

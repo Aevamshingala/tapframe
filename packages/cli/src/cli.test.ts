@@ -276,6 +276,14 @@ describe('init with the Expo adapter detectors (M1.8)', () => {
     expect((await cli(['init', '--force'])).out).toContain('Detected a React Native project.');
   });
 
+  it('detects a Flutter project (pubspec.yaml with the flutter SDK)', async () => {
+    await writeFile(
+      join(dir, 'pubspec.yaml'),
+      'name: demo_app\ndependencies:\n  flutter:\n    sdk: flutter\n',
+    );
+    expect((await cli(['init'])).out).toContain('Detected a Flutter project.');
+  });
+
   it('a folder without an app gets the "no project found" warning', async () => {
     const r = await cli(['init']);
     expect(r.code).toBe(0);
@@ -296,11 +304,36 @@ describe('tapframe doctor', () => {
     await put('node_modules/native-thing/android/build.gradle');
   };
 
-  it('no Expo or React Native project → exit 3 with a fix', async () => {
+  it('no Expo, React Native or Flutter project → exit 3 with a fix', async () => {
     const r = await cli(['doctor']);
     expect(r.code).toBe(EXIT.unsupported);
-    expect(r.err).toContain('No Expo or React Native project found');
+    expect(r.err).toContain('No Expo, React Native or Flutter project found');
     expect(r.err).toContain('Fix: ');
+  });
+
+  it('a Flutter project: the Flutter adapter scans it (no flutter call with package_config.json)', async () => {
+    await put(
+      'pubspec.yaml',
+      'name: demo_app\ndependencies:\n  flutter:\n    sdk: flutter\n  image_picker: ^1.1.2\n  intl: ^0.19.0\n',
+    );
+    await put(
+      'pubspec.lock',
+      'packages:\n  image_picker:\n    version: "1.1.2"\n  intl:\n    version: "0.19.0"\n',
+    );
+    await put('pkgs/image_picker/pubspec.yaml', 'name: image_picker\nversion: 1.1.2\n');
+    await put('pkgs/intl/pubspec.yaml', 'name: intl\nversion: 0.19.0\n');
+    await put('.dart_tool/package_config.json', {
+      configVersion: 2,
+      packages: [
+        { name: 'image_picker', rootUri: '../pkgs/image_picker' },
+        { name: 'intl', rootUri: '../pkgs/intl' },
+      ],
+    });
+    const r = await cli(['doctor']);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('Flutter project: 3 dependencies');
+    expect(r.out).toMatch(/shimmed\s+image_picker \(camera\)/);
+    expect(r.out).toMatch(/works on web\s+intl/);
   });
 
   it('nothing blocking → each dependency printed, exit 0; prints the defaults notice', async () => {

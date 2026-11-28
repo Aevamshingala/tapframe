@@ -7,16 +7,29 @@ export {
   buildManifest,
   buildProject,
   collectSeeds,
+  defaultBuildAdapters,
+  detectFramework,
   expoBuildAdapter,
+  flutterBuildAdapter,
+  FRAMEWORK_NAMES,
+  NO_PROJECT_FIX,
   newBuildId,
   outputFileName,
   projectPath,
   runBuild,
   type BuildAdapter,
+  type BuildAdapters,
+  type Framework,
   type BuildOptions,
   type BuildResult,
 } from './commands/build.js';
-export { PLAYGROUND_DIR, RUNTIME_DIR, SHIMS_DIR } from './assets.js';
+export {
+  DART_SHIMS_DIR,
+  FLUTTER_FONTS_DIR,
+  PLAYGROUND_DIR,
+  RUNTIME_DIR,
+  SHIMS_DIR,
+} from './assets.js';
 export {
   DEMO_PATH,
   PLAYGROUND_PORT,

@@ -341,8 +341,8 @@ export const Config = z.object({
 ### Build pipeline (`tapframe build`)
 
 1. Load and validate config. Errors print the field path and a fix.
-2. Detect framework and load the adapter.
-3. Create a temp workspace at `<project>/.tapframe/build-<buildId>/` (inside the project so relative paths and tooling work). Copy the project into it, excluding `node_modules`, `.git`, `build`, `dist`, `.dart_tool`, `ios`, `android`, `.tapframe`. Symlink `node_modules` from the real project (Expo only).
+2. Detect framework and load the adapter: the Expo adapter (Expo, then React Native) first, then Flutter; `doctor`, `preview` and `init` use the same order (DECISIONS M2.3-f).
+3. Create a temp workspace at `<project>/.tapframe/build-<buildId>/` (inside the project so relative paths and tooling work). Copy the project into it, excluding `node_modules`, `.git`, `build`, `dist`, `.dart_tool`, `ios`, `android`, `.tapframe`. Symlink `node_modules` from the real project (Expo only; a junction on Windows).
 4. `adapter.scan()` and stop with exit code 3 if any blocking module has no shim.
 5. `adapter.build(ctx)` returns `{ webDir, statusBar? }`.
 6. Run `core.injectClient(webDir)`: add `<script src="/__tapframe/session.js"></script><script src="/__tapframe/client.js"></script>` as the first scripts in `index.html`, in that order. The runtime serves both paths; they're not inside the zip (see Runtime origin).
@@ -484,9 +484,11 @@ Run `flutter pub get` in a temp copy if `.dart_tool/package_config.json` is miss
 4. Package is a plugin (`flutter.plugin` present) without `web` → `blocking`.
 5. Pure Dart package → `web`.
 
+A registry plugin the app overrides itself (`dependency_overrides` in `pubspec.yaml` or `pubspec_overrides.yaml`) skips rules 1–2: its override is checked with rules 3–5 and the note says `Your dependency_overrides entry is used, so tapframe doesn't shim it.` (build step 2; DECISIONS M2.3-b).
+
 ### build
 
-**Step 1: Shim sources.** For each shimmed plugin, copy `assets/dart-shims/<plugin>/v<major>/` from the CLI into `workDir/.tapframe/shims/<plugin>/`. Each shim folder is a Dart package whose `name:` equals the plugin's name and whose public API matches that major version.
+**Step 1: Shim sources.** For each shimmed plugin, copy `assets/dart-shims/<plugin>/v<major>/` from the CLI into `workDir/.tapframe/shims/<plugin>/` (`<major>` follows pub caret semantics: `v1` for 1.1.2, `v0.8` for 0.8.9). Each shim folder is a Dart package whose `name:` equals the plugin's name and whose public API matches that major version. A shimmed plugin with no shim folder stops the build (exit 3) naming the plugin and its major (DECISIONS M2.3-f).
 
 **Step 2: Overrides.** Add to the copy's `pubspec.yaml`:
 
@@ -498,7 +500,9 @@ dependency_overrides:
     path: .tapframe/shims/shared_preferences
 ```
 
-Merge with any existing `dependency_overrides`. An existing override of the same package wins, and that plugin is reported as not shimmed.
+Merge with any existing `dependency_overrides`. An existing override of the same package wins, and that plugin is reported as not shimmed (scan, above). When the project has a `pubspec_overrides.yaml` with its own `dependency_overrides` section, pub uses that one instead, so the overrides are merged there (DECISIONS M2.3-c).
+
+Because the workspace lives in `<project>/.tapframe/build-<id>/`, relative `path:` dependencies (in `dependencies`, `dev_dependencies` and `dependency_overrides`, in both files) that point outside the project are rewritten to absolute paths to the same folders; pub only reads them. Paths inside the project stay relative, to the copied package (DECISIONS M2.3-d). The files are edited with the YAML document API and the failsafe schema, so comments and untouched values stay as written.
 
 **Step 3: Fallback font (Flutter < 3.47 only).** Before 3.47, a `--no-web-resources-cdn` build still fetches its Roboto fallback from `fonts.gstatic.com`; the runtime CSP blocks it and no text renders (Spike 2). When the detected Flutter version is below 3.47 and the app's `pubspec.yaml` declares no `Roboto` family under `flutter.fonts`, copy the CLI's `Roboto-Regular.ttf` to `workDir/tapframe_fonts/Roboto-Regular.ttf` and add to the copy's `pubspec.yaml`:
 
@@ -510,17 +514,26 @@ flutter:
         - asset: tapframe_fonts/Roboto-Regular.ttf
 ```
 
-Merge into any existing `flutter.fonts` list. Flutter 3.47 and later bundle Roboto themselves in no-CDN builds, so nothing is added there. The font is Roboto 2.137, Apache-2.0, "Copyright 2011 Google Inc.", taken unmodified from the Flutter SDK; its source copy, `LICENSE.txt` and `NOTICE.md` live in `packages/adapter-flutter/assets/fonts/` and ship with the CLI together (DECISIONS M2.1-c). It covers the tested Latin text only: other scripts and emoji fall back to Noto fonts Flutter fetches from Google, which the runtime blocks (known limitation).
+Merge into any existing `flutter.fonts` list (created when the app has no `flutter:` section or an empty one). After the build, the font's `LICENSE.txt` and `NOTICE.md` are copied next to it, to `build/web/assets/tapframe_fonts/`, because the font is redistributed to visitors (Apache-2.0 § 4; DECISIONS M2.3-e). Flutter 3.47 and later bundle Roboto themselves in no-CDN builds, so nothing is added there. The font is Roboto 2.137, Apache-2.0, "Copyright 2011 Google Inc.", taken unmodified from the Flutter SDK; its source copy, `LICENSE.txt` and `NOTICE.md` live in `packages/adapter-flutter/assets/fonts/` and ship with the CLI together (DECISIONS M2.1-c). It covers the tested Latin text only: other scripts and emoji fall back to Noto fonts Flutter fetches from Google, which the runtime blocks (known limitation).
 
 The platform override entrypoint that used to be step 3 (`debugDefaultTargetPlatformOverride` in a generated `lib/tapframe_main.dart`) is **dropped**: it stops release web builds from starting on 3.22.3 and 3.50.1 (Spike 2). The app's own entrypoint is built; the phone look comes from the player's chrome only (DECISIONS M2.1-b).
 
 **Step 4: Get packages.** `flutter pub get` in `workDir`.
 
-**Step 5: Build.** `flutter build web --release --base-href /app/ --dart-define=TAPFRAME=true --no-web-resources-cdn`. Add `--wasm` only when config `flutter.wasm` is true. Check each flag exists for the detected Flutter version and drop unsupported ones with a warning. Never pass `--web-renderer` (a forced `canvaskit` on 3.22 downloads CanvasKit from Google despite `--no-web-resources-cdn`). Add `--no-wasm-dry-run` when the detected version has it (DECISIONS M2.1-e).
+**Step 5: Build.** `flutter build web --release --base-href /app/ --dart-define=TAPFRAME=true --no-web-resources-cdn`. Add `--wasm` only when config `flutter.wasm` is true. Never pass `--web-renderer` (a forced `canvaskit` on 3.22 downloads CanvasKit from Google despite `--no-web-resources-cdn`). Add `--no-wasm-dry-run` when the detected version has it (DECISIONS M2.1-e). The build has a 20-minute timeout; its output goes to `--verbose`, and a failure exits 5 with its last 40 lines.
 
-**Step 6: Remove Flutter's service worker.** Delete `flutter_service_worker.js` from `build/web` and remove the `serviceWorkerSettings` entry from the `_flutter.loader.load({...})` call in `flutter_bootstrap.js`, if present. When a custom `web/index.html` loads Flutter another way and the registration can't be found, warn. Our runtime service worker serves everything (DECISIONS M2.1-d).
+Flags are checked against the detected version before any slow step: the list comes from `flutter build web -h` (`--[no-]x` gives both forms). There are two kinds (DECISIONS M2.3-a):
 
-**Step 7: Status bar.** From config, else `#ffffff` / `dark-content`.
+| Kind | Flags | When the version lacks it |
+| --- | --- | --- |
+| Essential: without it the demo would be wrong or wouldn't start | `--release`; `--base-href /app/` (the demo is served from `/app/`); `--dart-define=TAPFRAME=true` (the app and shims detect demo mode); `--no-web-resources-cdn` (otherwise the renderer is fetched from Google and blocked, so the app never starts); `--wasm` when `flutter.wasm` is true | The build **stops** with exit 4, naming each flag and why it's needed; the fix is a Flutter version that has it (or `flutter.wasm: false` for `--wasm`) |
+| Optional: nothing the demo needs depends on it | `--no-wasm-dry-run` (only hides a build message) | Left out. It is added only when the version has it (DECISIONS M2.1-e), so no warning; a future optional flag may be dropped with a warning |
+
+When `-h` fails or lists no flags, the essential flags are passed as they are (`flutter build web` then rejects any it doesn't know, exit 5) and optional ones are left out. Once `build/web/index.html` exists the build continues; without it, exit 5.
+
+**Step 6: Remove Flutter's service worker.** Delete `flutter_service_worker.js` from `build/web` and remove the `serviceWorkerSettings` entry from the `_flutter.loader.load({...})` call in `flutter_bootstrap.js`, if present. The same is done for a loader inlined in a custom `index.html`. Flutter's own `flutter.js` code (its `load({serviceWorkerSettings…})` parameter list) is left alone. Warn when no `_flutter.loader.load(` call is found, the pre-3.22 `loadEntrypoint` call is used, or `serviceWorkerSettings` remain (for example passed as a variable). Our runtime service worker serves everything (DECISIONS M2.1-d).
+
+**Step 7: Status bar.** The adapter returns `#ffffff` / `dark-content`; the CLI applies `statusBar` from `tapframe.config.json` over it.
 
 **Step 8: Return** `{ webDir: 'build/web', statusBar }`.
 
@@ -553,7 +566,9 @@ class Tapframe {
 
 - Non-Latin scripts and emoji: Flutter fetches Noto fallback fonts from Google, which the runtime blocks, so such text may not render. Only Latin text was tested.
 - Package size: a 3.50.1 build is 14.5 MB packed (42 MB unpacked), over the 10 MB warning. Trimming debug symbols and unused renderer files is a later optimisation task (DECISIONS M2.1-h); nothing is removed without proving the app still works.
-- First load: 3.50.1 takes about 4 s to Flutter's first frame (goal 3 s). Recorded as a performance gap, not hidden by changing the goal (DECISIONS M2.1-g).
+- First load: 3.50.1 takes about 4 s to Flutter's first frame in Spike 2 (goal 3 s); the M2.3 real build measured 2.7 s in one set of runs. Recorded as a performance gap, not hidden by changing the goal, until measured again with `fixtures/flutter-basic` (M2.6; DECISIONS M2.1-g).
+- Build time: about 4 minutes for the small Spike 2 app (M2.3: 229 s on 3.22.3, 258 s on 3.50.1), from scan's temp-copy `flutter pub get` (run once by the CLI's scan and again by the adapter's), the workspace `pub get` and the release build. A later optimisation task.
+- Real projects: M2.3 was verified on the Spike 2 app only. `pubspec_overrides.yaml` handling is unit-tested only; pub workspaces (`resolution: workspace`) aren't supported; path dependencies inside excluded top-level folders (`build`, `android`, `ios`, …) aren't copied into the workspace. Compatibility with real apps is checked with D7's sample app (M3.7).
 - Flutter versions that still have `--web-renderer` (3.22.3 tested) use the HTML renderer on Android phone user agents unless told otherwise; see DECISIONS M2.1-e.
 
 ## Shims

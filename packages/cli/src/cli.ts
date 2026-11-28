@@ -4,7 +4,8 @@ import { stripVTControlCharacters } from 'node:util';
 import { defineCommand, renderUsage, runCommand, type ArgsDef, type CommandDef } from 'citty';
 import { checkArgs, GLOBAL_ARGS, parseDevice, parseLook } from './args.js';
 import { detectors as expoDetectors } from '@tapframe/adapter-expo';
-import { runBuild, type BuildAdapter } from './commands/build.js';
+import { detectProject as detectFlutter } from '@tapframe/adapter-flutter';
+import { runBuild, type BuildAdapters } from './commands/build.js';
 import { runDoctor } from './commands/doctor.js';
 import { runPreview, runServeRuntime, type ServeDeps } from './commands/preview.js';
 import { runInit, type Detector } from './commands/init.js';
@@ -16,13 +17,18 @@ declare const __CLI_VERSION__: string;
 export const CLI_VERSION = typeof __CLI_VERSION__ === 'string' ? __CLI_VERSION__ : '0.0.0';
 
 export type RunOptions = {
-  /** Framework detectors for `init`, in order. Default: the Expo adapter's (expo, react-native). */
+  /** Framework detectors for `init`, in order. Default: expo, react-native, flutter. */
   detectors?: readonly Detector[];
-  /** The adapter `build` uses. Default: the Expo adapter with the CLI's prebuilt shims. */
-  buildAdapter?: BuildAdapter;
+  /** The adapters `build` and `doctor` use. Default: Expo, then Flutter, with the CLI's assets. */
+  buildAdapter?: BuildAdapters;
   /** Server hooks for `preview` / `serve-runtime` (tests: asset folders, opener, when to stop). */
   serve?: ServeDeps;
 };
+
+const DEFAULT_DETECTORS: readonly Detector[] = [
+  ...expoDetectors,
+  { id: 'flutter', detect: (dir) => detectFlutter(dir) },
+];
 
 const initArgs = {
   force: { type: 'boolean', description: 'Replace an existing tapframe.config.json' },
@@ -86,7 +92,7 @@ function commands(io: Io, log: (stdoutToStderr?: boolean) => Logger, opts: RunOp
             force: args.force === true,
             ...(args.device !== undefined ? { device: parseDevice(args.device) } : {}),
             ...(args.look !== undefined ? { look: parseLook(args.look) } : {}),
-            detectors: opts.detectors ?? expoDetectors,
+            detectors: opts.detectors ?? DEFAULT_DETECTORS,
           },
           log(),
         );
@@ -99,7 +105,12 @@ function commands(io: Io, log: (stdoutToStderr?: boolean) => Logger, opts: RunOp
       },
       args: doctorArgs,
       run: ({ args }) =>
-        runDoctor({ projectDir: io.cwd, json: args.json === true }, log(args.json === true), io),
+        runDoctor(
+          { projectDir: io.cwd, json: args.json === true },
+          log(args.json === true),
+          io,
+          opts.buildAdapter,
+        ),
     }),
     build: defineCommand({
       meta: { name: 'build', description: 'Build the app into a .tapframe file' },

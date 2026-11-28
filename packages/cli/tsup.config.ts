@@ -20,9 +20,15 @@ export default defineConfig({
       ['node_modules/@tapframe/runtime/dist', 'assets/runtime'],
       ['node_modules/@tapframe/playground/index.html', 'assets/playground/index.html'],
       ['node_modules/@tapframe/player/dist/player.js', 'assets/playground/player.js'],
+      ['node_modules/@tapframe/adapter-flutter/assets/fonts', 'assets/flutter-fonts'],
     ];
     // Retries: on Windows a file can be briefly locked (EBUSY/EPERM) while other tasks run.
-    for (const dir of ['assets/rn-shims', 'assets/runtime', 'assets/playground']) {
+    for (const dir of [
+      'assets/rn-shims',
+      'assets/runtime',
+      'assets/playground',
+      'assets/flutter-fonts',
+    ]) {
       rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
     for (const [from, to] of copies) cpSync(from, to, { recursive: true });
