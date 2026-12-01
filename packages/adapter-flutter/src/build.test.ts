@@ -10,6 +10,7 @@ import {
   addShimOverrides,
   build,
   buildWebArgs,
+  copyShims,
   createFlutterAdapter,
   declaresRoboto,
   missingFlagsError,
@@ -18,6 +19,7 @@ import {
   parseHelpFlags,
   removeServiceWorker,
   scan,
+  shimFloors,
   stripServiceWorkerSettings,
   WASM_FLAG,
   type Runner,
@@ -490,6 +492,56 @@ describe('build (fake flutter)', () => {
       details: ['image_picker 1.x: no Dart shim in this tapframe install'],
     });
     expect(calls.map((c) => c.args.join(' '))).toEqual(['--version --machine', 'build web -h']);
+  });
+
+  it('a shim needing a newer Flutter or Dart stops the build (exit 4) before anything is copied', async () => {
+    const { workDir, shimsDir, run, calls, ctx } = await setup({ version: '3.22.3' });
+    await write(
+      join(shimsDir, 'image_picker', 'v1', 'pubspec.yaml'),
+      'name: image_picker\nenvironment:\n  sdk: ^3.11.0\n  flutter: ">=3.41.0"\n',
+    );
+    const error = await build(ctx, { shimsDir, fontsDir: FONTS_DIR, run }).catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      code: 'toolchain-missing',
+      message: 'A Dart shim needs a newer Flutter than 3.22.3.',
+      fix: 'Build the demo with Flutter 3.41.0 or newer (flutter upgrade), then build again.',
+      details: ['image_picker 1.x: the shim needs Flutter 3.41.0 (Dart 3.11.0) or newer'],
+    });
+    expect(await readdir(workDir)).not.toContain('.tapframe');
+    expect(calls.map((c) => c.args.join(' '))).toEqual(['--version --machine', 'build web -h']);
+  });
+
+  it('shim floors: Flutter and Dart minimums from >= and ^ constraints', async () => {
+    await write(
+      join(root, 's', 'pubspec.yaml'),
+      "environment:\n  sdk: '>=3.4.0 <4.0.0'\n  flutter: '>=3.22.0'\n",
+    );
+    expect(await shimFloors(join(root, 's'))).toEqual({ flutter: '3.22.0', dart: '3.4.0' });
+    await write(join(root, 's', 'pubspec.yaml'), 'name: x\n');
+    expect(await shimFloors(join(root, 's'))).toEqual({ flutter: undefined, dart: undefined });
+    // A Dart floor alone (Flutter's is old): Dart decides, when the version reports it.
+    const modules = [{ name: 'geolocator', status: 'shimmed' as const, version: '14.1.2' }];
+    await write(
+      join(root, 'shims', 'geolocator', 'v14', 'pubspec.yaml'),
+      'environment:\n  sdk: ^3.5.0\n  flutter: ">=2.8.0"\n',
+    );
+    await expect(
+      copyShims(modules, join(root, 'shims'), join(root, 'w'), {
+        flutter: '3.22.3',
+        dart: '3.4.4',
+      }),
+    ).rejects.toMatchObject({
+      code: 'toolchain-missing',
+      // The hint names the Flutter that ships Dart 3.5 (registry), not the pubspec's 2.8.
+      fix: 'Build the demo with Flutter 3.24.0 or newer (flutter upgrade), then build again.',
+      details: ['geolocator 14.x: the shim needs Flutter 3.24.0 (Dart 3.5.0) or newer'],
+    });
+    expect(
+      await copyShims(modules, join(root, 'shims'), join(root, 'w'), {
+        flutter: '3.24.0',
+        dart: '3.5.0',
+      }),
+    ).toEqual(['geolocator']);
   });
 
   it('flutter build web failing → framework-build-failed with its last lines', async () => {

@@ -1,0 +1,24 @@
+name: shared_preferences
+description: Tapframe demo stand-in for shared_preferences 2.x (spec › Shims › storage). Not published.
+version: 2.5.6
+publish_to: none
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+  flutter: '>=3.22.0'
+
+flutter:
+  plugin:
+    platforms:
+      web:
+        pluginClass: TapframeSharedPreferences
+        fileName: src/tapframe/shared_preferences_tapframe.dart
+
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences_platform_interface: ^2.4.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

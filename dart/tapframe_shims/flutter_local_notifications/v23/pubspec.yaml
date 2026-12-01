@@ -1,0 +1,33 @@
+name: flutter_local_notifications
+description: Tapframe demo stand-in for flutter_local_notifications 23.x (spec › Shims › notifications). Not published.
+version: 23.0.4
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.44.0'
+
+flutter:
+  plugin:
+    platforms:
+      web:
+        pluginClass: WebFlutterLocalNotificationsPlugin
+        fileName: src/tapframe/flutter_local_notifications_tapframe.dart
+
+dependencies:
+  clock: ^1.1.0
+  flutter:
+    sdk: flutter
+  # Linux and Windows settings classes are part of the public API (InitializationSettings); these
+  # packages register no web plugin. flutter_local_notifications_web is left out: its types are
+  # vendored and its plugin is replaced (see NOTICE.md).
+  flutter_local_notifications_linux: ^9.0.0
+  flutter_local_notifications_platform_interface: ^13.0.0
+  flutter_local_notifications_windows: ^4.0.1
+  timezone: ^0.11.0
+
+dev_dependencies:
+  # Pinned by flutter_test; for fakeAsync in the timer tests.
+  fake_async: any
+  flutter_test:
+    sdk: flutter

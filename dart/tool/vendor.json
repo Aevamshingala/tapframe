@@ -1,0 +1,319 @@
+{
+  "$comment": "What dart/tool/vendor.mjs copies into each Dart shim (DECISIONS M2.4-b): the plugin's own public Dart API, unchanged except for the listed edits, from the exact pub.dev release and archive hash below. Tapframe's own code lives in lib/src/tapframe/ of each shim and is never written by the tool.",
+  "plugins": {
+    "image_picker": {
+      "major": "1",
+      "sources": [
+        {
+          "package": "image_picker",
+          "version": "1.2.4",
+          "sha256": "e71b1bd9e40124041128d60fc3034c7b1598e1bba4e570bba0c70301c817013a",
+          "files": ["lib/image_picker.dart"]
+        }
+      ],
+      "patches": []
+    },
+    "shared_preferences": {
+      "major": "2",
+      "sources": [
+        {
+          "package": "shared_preferences",
+          "version": "2.5.6",
+          "sha256": "1e85e0dccf5b4a016077fea7dfbb4a7cb39c759ac1596fcf60c06deadb7da91f",
+          "files": [
+            "lib/shared_preferences.dart",
+            "lib/src/shared_preferences_async.dart",
+            "lib/src/shared_preferences_devtools_extension_data.dart",
+            "lib/src/shared_preferences_legacy.dart",
+            "lib/util/legacy_to_async_migration_util.dart"
+          ]
+        }
+      ],
+      "patches": []
+    },
+    "flutter_secure_storage": {
+      "major": "11",
+      "sources": [
+        {
+          "package": "flutter_secure_storage",
+          "version": "11.2.0",
+          "sha256": "d4e1fb6b2cb524868929e78dc0282fa000554b22060fb53789dc481c9fc95bb8",
+          "files": [
+            "lib/flutter_secure_storage.dart",
+            "lib/options/android_options.dart",
+            "lib/options/apple_options.dart",
+            "lib/options/ios_options.dart",
+            "lib/options/linux_options.dart",
+            "lib/options/macos_options.dart",
+            "lib/options/web_options.dart",
+            "lib/options/windows_options.dart",
+            "lib/test/test_flutter_secure_storage_platform.dart"
+          ]
+        }
+      ],
+      "patches": []
+    },
+    "path_provider": {
+      "major": "2",
+      "sources": [
+        {
+          "package": "path_provider",
+          "version": "2.1.6",
+          "sha256": "a7f4874f987173da295a61c181b8ee71dab59b332a486b391babf26a1b884825",
+          "files": ["lib/path_provider.dart"]
+        }
+      ],
+      "patches": []
+    },
+    "flutter_local_notifications": {
+      "major": "23",
+      "sources": [
+        {
+          "package": "flutter_local_notifications",
+          "version": "23.0.4",
+          "sha256": "2b7579556c117b535ef83835798a7f3c4003dc892a888a4a99f2107bca7b6675",
+          "files": [
+            "lib/flutter_local_notifications.dart",
+            "lib/src/callback_dispatcher.dart",
+            "lib/src/flutter_local_notifications_plugin.dart",
+            "lib/src/helpers.dart",
+            "lib/src/initialization_settings.dart",
+            "lib/src/notification_details.dart",
+            "lib/src/platform_flutter_local_notifications.dart",
+            "lib/src/platform_specifics/android/bitmap.dart",
+            "lib/src/platform_specifics/android/enums.dart",
+            "lib/src/platform_specifics/android/icon.dart",
+            "lib/src/platform_specifics/android/initialization_settings.dart",
+            "lib/src/platform_specifics/android/message.dart",
+            "lib/src/platform_specifics/android/method_channel_mappers.dart",
+            "lib/src/platform_specifics/android/notification_channel.dart",
+            "lib/src/platform_specifics/android/notification_channel_group.dart",
+            "lib/src/platform_specifics/android/notification_details.dart",
+            "lib/src/platform_specifics/android/notification_sound.dart",
+            "lib/src/platform_specifics/android/person.dart",
+            "lib/src/platform_specifics/android/schedule_mode.dart",
+            "lib/src/platform_specifics/android/styles/big_picture_style_information.dart",
+            "lib/src/platform_specifics/android/styles/big_text_style_information.dart",
+            "lib/src/platform_specifics/android/styles/default_style_information.dart",
+            "lib/src/platform_specifics/android/styles/inbox_style_information.dart",
+            "lib/src/platform_specifics/android/styles/media_style_information.dart",
+            "lib/src/platform_specifics/android/styles/messaging_style_information.dart",
+            "lib/src/platform_specifics/android/styles/progress_style_information.dart",
+            "lib/src/platform_specifics/android/styles/style_information.dart",
+            "lib/src/platform_specifics/darwin/initialization_settings.dart",
+            "lib/src/platform_specifics/darwin/interruption_level.dart",
+            "lib/src/platform_specifics/darwin/mappers.dart",
+            "lib/src/platform_specifics/darwin/notification_action.dart",
+            "lib/src/platform_specifics/darwin/notification_action_option.dart",
+            "lib/src/platform_specifics/darwin/notification_action_type.dart",
+            "lib/src/platform_specifics/darwin/notification_attachment.dart",
+            "lib/src/platform_specifics/darwin/notification_category.dart",
+            "lib/src/platform_specifics/darwin/notification_category_option.dart",
+            "lib/src/platform_specifics/darwin/notification_details.dart",
+            "lib/src/platform_specifics/darwin/notification_enabled_options.dart",
+            "lib/src/typedefs.dart",
+            "lib/src/types.dart",
+            "lib/src/tz_datetime_mapper.dart"
+          ]
+        },
+        {
+          "package": "flutter_local_notifications_web",
+          "version": "2.0.0",
+          "sha256": "ef117694fbfcd82308ab0e324cfc9282fa50c192e24ec54a58173ae327ebc544",
+          "files": [
+            { "from": "lib/src/action.dart", "to": "lib/src/web/action.dart" },
+            { "from": "lib/src/details.dart", "to": "lib/src/web/details.dart" },
+            { "from": "lib/src/direction.dart", "to": "lib/src/web/direction.dart" },
+            { "from": "lib/src/permission.dart", "to": "lib/src/web/permission.dart" },
+            {
+              "from": "lib/src/web_initialization_settings.dart",
+              "to": "lib/src/web/web_initialization_settings.dart"
+            }
+          ]
+        }
+      ],
+      "patches": [
+        {
+          "file": "lib/flutter_local_notifications.dart",
+          "find": "export 'package:flutter_local_notifications_web/flutter_local_notifications_web.dart';",
+          "replace": "export 'src/web/flutter_local_notifications_web.dart';",
+          "why": "The web types come from the shim (lib/src/web/): depending on flutter_local_notifications_web would register its own web plugin after the shim's and replace it."
+        },
+        {
+          "file": "lib/src/flutter_local_notifications_plugin.dart",
+          "find": "import 'package:flutter_local_notifications_web/flutter_local_notifications_web.dart';",
+          "replace": "import 'web/flutter_local_notifications_web.dart';",
+          "why": "Same as above."
+        },
+        {
+          "file": "lib/src/notification_details.dart",
+          "find": "import 'package:flutter_local_notifications_web/flutter_local_notifications_web.dart';",
+          "replace": "import 'web/flutter_local_notifications_web.dart';",
+          "why": "Same as above."
+        }
+      ]
+    },
+    "geolocator": {
+      "major": "14",
+      "sources": [
+        {
+          "package": "geolocator",
+          "version": "14.1.2",
+          "sha256": "2b3bc0f7320d5a5fa02f8209ffcf1aaa7c2cabb7b2bedbc0cfeb5ff2778b8b09",
+          "files": ["lib/geolocator.dart"]
+        },
+        {
+          "package": "geolocator_web",
+          "version": "4.1.4",
+          "sha256": "19e485a0f8d6a88abcf9c53cba3a4105e14b7435ed8ac1c108c067b938fe8429",
+          "files": [{ "from": "lib/web_settings.dart", "to": "lib/src/web_settings.dart" }]
+        }
+      ],
+      "patches": [
+        {
+          "file": "lib/geolocator.dart",
+          "find": "export 'package:geolocator_web/web_settings.dart' show WebSettings;",
+          "replace": "export 'src/web_settings.dart' show WebSettings;",
+          "why": "WebSettings comes from the shim: depending on geolocator_web would register its own web plugin after the shim's and replace it."
+        }
+      ]
+    },
+    "in_app_purchase": {
+      "major": "3",
+      "sources": [
+        {
+          "package": "in_app_purchase",
+          "version": "3.3.1",
+          "sha256": "d8317ec2ed6fe33199957d67ee67e08a4fd4871ef93b91d7611d8ee560892afc",
+          "files": ["lib/in_app_purchase.dart"]
+        }
+      ],
+      "patches": [
+        {
+          "file": "lib/in_app_purchase.dart",
+          "find": "import 'package:flutter/foundation.dart';\n",
+          "replace": "",
+          "why": "Only provided defaultTargetPlatform for the store registration removed below."
+        },
+        {
+          "file": "lib/in_app_purchase.dart",
+          "find": "import 'package:in_app_purchase_android/in_app_purchase_android.dart';\n",
+          "replace": "",
+          "why": "Only used to register the Android store, removed below."
+        },
+        {
+          "file": "lib/in_app_purchase.dart",
+          "find": "import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';\n",
+          "replace": "",
+          "why": "Only used to register StoreKit, removed below."
+        },
+        {
+          "file": "lib/in_app_purchase.dart",
+          "find": "    if (defaultTargetPlatform == TargetPlatform.android) {\n      InAppPurchaseAndroidPlatform.registerPlatform();\n    } else if (defaultTargetPlatform == TargetPlatform.iOS ||\n        defaultTargetPlatform == TargetPlatform.macOS) {\n      InAppPurchaseStoreKitPlatform.registerPlatform();\n    }\n\n",
+          "replace": "",
+          "why": "On a phone browser defaultTargetPlatform is android or iOS, so this would replace the shim's store with a native one that can't work on the web."
+        }
+      ]
+    },
+    "google_sign_in": {
+      "major": "7",
+      "sources": [
+        {
+          "package": "google_sign_in",
+          "version": "7.2.0",
+          "sha256": "521031b65853b4409b8213c0387d57edaad7e2a949ce6dea0d8b2afc9cb29763",
+          "files": [
+            "lib/google_sign_in.dart",
+            "lib/src/event_types.dart",
+            "lib/src/fife.dart",
+            "lib/src/identity_types.dart",
+            "lib/src/token_types.dart",
+            "lib/testing.dart",
+            "lib/widgets.dart"
+          ]
+        }
+      ],
+      "patches": []
+    },
+    "sign_in_with_apple": {
+      "major": "8",
+      "sources": [
+        {
+          "package": "sign_in_with_apple",
+          "version": "8.2.0",
+          "sha256": "6d205ad2b30f95b231812d61f19b4a8df836f16ba9cde28735b3ac8ece9113f7",
+          "files": [
+            "lib/sign_in_with_apple.dart",
+            "lib/src/sign_in_with_apple.dart",
+            "lib/src/widgets/apple_logo_painter.dart",
+            "lib/src/widgets/sign_in_with_apple_builder.dart",
+            "lib/src/widgets/sign_in_with_apple_button.dart"
+          ]
+        }
+      ],
+      "patches": []
+    },
+    "share_plus": {
+      "major": "13",
+      "sources": [
+        {
+          "package": "share_plus",
+          "version": "13.3.1",
+          "sha256": "db40767f130189d53f3ae8a6393c217ff4a492da1baff718a9873679c0c00224",
+          "files": ["lib/share_plus.dart"]
+        }
+      ],
+      "patches": [
+        {
+          "file": "lib/share_plus.dart",
+          "find": "export 'src/share_plus_linux.dart';\nexport 'src/share_plus_windows.dart'\n    if (dart.library.js_interop) 'src/share_plus_web.dart';\n",
+          "replace": "",
+          "why": "These export only the desktop and web platform plugins (SharePlusLinuxPlugin, SharePlusWindowsPlugin, SharePlusWebPlugin); the shim is the platform, and the web one would need package:web and url_launcher."
+        }
+      ]
+    },
+    "local_auth": {
+      "major": "3",
+      "sources": [
+        {
+          "package": "local_auth",
+          "version": "3.0.2",
+          "sha256": "ecf24edf2283c509ecd217e3595f6f71034b68888d28ad1dae6bfa0857b816ac",
+          "files": ["lib/local_auth.dart", "lib/src/local_auth.dart"]
+        }
+      ],
+      "patches": []
+    },
+    "sensors_plus": {
+      "major": "7",
+      "sources": [
+        {
+          "package": "sensors_plus",
+          "version": "7.1.1",
+          "sha256": "50a01f66846bff68de947bd5df225c3627c923c467f758867f3916350be059ac",
+          "files": ["lib/sensors_plus.dart", "lib/src/sensors.dart"]
+        }
+      ],
+      "patches": [
+        {
+          "file": "lib/sensors_plus.dart",
+          "find": "export 'src/sensors.dart'\n    if (dart.library.js_interop) 'src/sensors_plus_web.dart';",
+          "replace": "export 'src/sensors.dart';",
+          "why": "The web build would export the package's own web plugin (browser sensors); the shim's platform replaces it."
+        }
+      ]
+    },
+    "vibration": {
+      "major": "3",
+      "sources": [
+        {
+          "package": "vibration",
+          "version": "3.2.1",
+          "sha256": "3424f7856b971a2ce94d22be3a3abfb5b9b5984562fdedd621f4e67574be7254",
+          "files": ["lib/vibration.dart", "lib/vibration_presets.dart"]
+        }
+      ],
+      "patches": []
+    }
+  }
+}

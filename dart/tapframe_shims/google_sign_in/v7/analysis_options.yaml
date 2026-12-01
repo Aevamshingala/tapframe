@@ -1,0 +1,8 @@
+analyzer:
+  exclude:
+    - build/**
+  errors:
+    # The vendored lib/widgets.dart imports package:flutter/material.dart, deprecated from Flutter
+    # 3.47; upstream google_sign_in 7.2.0 reports the same. Tapframe's own files use no deprecated
+    # API (the other shims analyze clean with this rule on).
+    deprecated_member_use: ignore

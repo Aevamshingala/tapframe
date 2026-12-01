@@ -123,7 +123,8 @@ tapframe/
 │   ├── devices/             # device presets JSON + SVG frame drawings
 │   └── react/               # @tapframe/react wrapper
 ├── dart/
-│   ├── tapframe_shims/      # pub.dev package: shim sources per Flutter plugin
+│   ├── tool/                # vendor.json + vendor.mjs, sync-bridge.mjs, check.mjs (M2.4)
+│   ├── tapframe_shims/      # one Dart package per plugin and major (<plugin>/v<major>/), shipped in the CLI
 │   └── tapframe_flutter/    # optional in-app package (Tapframe.isDemo)
 ├── apps/
 │   ├── docs/                # docs site (later)
@@ -153,7 +154,7 @@ tapframe/
 | `packages/player` | `@tapframe/player` |
 | `packages/react` | `@tapframe/react` |
 | `packages/runtime` | not published; deployed to `run.tapframe.dev` in Phase 2 |
-| `dart/tapframe_shims` | `tapframe_shims` (pub.dev) |
+| `dart/tapframe_shims` | not published on its own; shipped inside the CLI as `assets/dart-shims/` (see Release › pub.dev) |
 | `dart/tapframe_flutter` | `tapframe_flutter` (pub.dev) |
 
 ## Shared contracts
@@ -302,7 +303,7 @@ Frame drawings are generic SVG phone shapes we draw ourselves. Never use Apple, 
 | Command | Phase | Behavior | Key flags |
 | --- | --- | --- | --- |
 | `tapframe init` | 1 | Detect framework (ask adapters' `detect()` in order: expo, react-native, flutter). Write `tapframe.config.json` with defaults. Add `.tapframe/` and `dist/*.tapframe` to `.gitignore`. Never overwrite an existing config without `--force` | `--force`, `--device`, `--look` |
-| `tapframe doctor` | 1 | Run the adapter's `scan()`. Print each dependency as works on web, shimmed, or blocking. Exit 1 if any blocking item exists, else 0. No Expo or React Native project in the current folder → exit 3. `--json` prints `{ framework, modules: ModuleReport[], blocking }` on stdout and sends every other message to stderr | `--json` |
+| `tapframe doctor` | 1 | Run the adapter's `scan()`. Print each dependency as works on web, shimmed, or blocking, with its note when it has one (a Flutter shim's note is the Flutter and Dart it needs: `shim needs Flutter 3.41.0 (Dart 3.11.0) or newer`). Scan only: doctor doesn't compare that with the installed SDK; `tapframe build` does (Flutter adapter › build step 1; DECISIONS M2.4-h). Exit 1 if any blocking item exists, else 0. No Expo, React Native or Flutter project in the current folder → exit 3. `--json` prints `{ framework, modules: ModuleReport[], blocking }` on stdout and sends every other message to stderr | `--json` |
 | `tapframe build` | 1 | Full pipeline below. Prints output path and size | `--out <dir>`, `--device`, `--look`, `--zip-ext`, `--keep-temp`, `--verbose` |
 | `tapframe preview` | 1 | Build (or use `--file`, checked like the runtime checks it), start a local server on port 4280 serving the playground page (with its `runtime-origin` pointed at the runtime server) and the demo at `/demo.tapframe`, and a second server on the next port (4281) acting as the runtime origin. Open the browser. `--port` sets the playground port; the runtime always uses the next one, and a taken port is an error (exit 2) naming which server it was for, never a silent switch to another port | `--file <path>`, `--no-open`, `--port` |
 | `tapframe record` | 1 (Milestone 3) | Start the app's normal web dev server with a recording proxy and save responses to `seed/network.har` | `--hosts <list>` |
@@ -478,7 +479,7 @@ Exception: `noop.js` is CommonJS. Metro compiles an ES module to CommonJS with a
 
 Run `flutter pub get` in a temp copy if `.dart_tool/package_config.json` is missing. Then for every direct dependency:
 
-1. In the shim registry (`src/registry.ts`: package → shim id + supported major versions) and the locked major version in `pubspec.lock` is supported → `shimmed`.
+1. In the shim registry (`src/registry.ts`: package → shim id, supported major versions and each shim's minimum Flutter and Dart) and the locked major version in `pubspec.lock` is supported → `shimmed`, note: `shim needs Flutter 3.41.0 (Dart 3.11.0) or newer` (the registry's value, checked against the shim's pubspec by adapter-flutter's tests; DECISIONS M2.4-h).
 2. Shim exists but not for that major version → `blocking`, note: `tapframe supports image_picker 1.x; you have 0.8.x`.
 3. Package's own `pubspec.yaml` (path from `package_config.json` `rootUri`) declares `flutter.plugin.platforms.web` → `web`.
 4. Package is a plugin (`flutter.plugin` present) without `web` → `blocking`.
@@ -488,7 +489,7 @@ A registry plugin the app overrides itself (`dependency_overrides` in `pubspec.y
 
 ### build
 
-**Step 1: Shim sources.** For each shimmed plugin, copy `assets/dart-shims/<plugin>/v<major>/` from the CLI into `workDir/.tapframe/shims/<plugin>/` (`<major>` follows pub caret semantics: `v1` for 1.1.2, `v0.8` for 0.8.9). Each shim folder is a Dart package whose `name:` equals the plugin's name and whose public API matches that major version. A shimmed plugin with no shim folder stops the build (exit 3) naming the plugin and its major (DECISIONS M2.3-f).
+**Step 1: Shim sources.** For each shimmed plugin, copy `assets/dart-shims/<plugin>/v<major>/` from the CLI into `workDir/.tapframe/shims/<plugin>/` (`<major>` follows pub caret semantics: `v1` for 1.1.2, `v0.8` for 0.8.9). Each shim folder is a Dart package whose `name:` equals the plugin's name and whose public API matches that major version. A shimmed plugin with no shim folder stops the build (exit 3) naming the plugin and its major (DECISIONS M2.3-f). Before anything is copied, each shim's pubspec `environment` (`flutter` and `sdk` floors) is compared with `flutter --version --machine`; a shim that needs a newer Flutter or Dart stops the build with exit 4, naming each plugin and the Flutter (and Dart) it needs, the Flutter being the registry's (the first release that meets both floors). See Flutter shims below (DECISIONS M2.4-c).
 
 **Step 2: Overrides.** Add to the copy's `pubspec.yaml`:
 
@@ -569,6 +570,7 @@ class Tapframe {
 - First load: 3.50.1 takes about 4 s to Flutter's first frame in Spike 2 (goal 3 s); the M2.3 real build measured 2.7 s in one set of runs. Recorded as a performance gap, not hidden by changing the goal, until measured again with `fixtures/flutter-basic` (M2.6; DECISIONS M2.1-g).
 - Build time: about 4 minutes for the small Spike 2 app (M2.3: 229 s on 3.22.3, 258 s on 3.50.1), from scan's temp-copy `flutter pub get` (run once by the CLI's scan and again by the adapter's), the workspace `pub get` and the release build. A later optimisation task.
 - Real projects: M2.3 was verified on the Spike 2 app only. `pubspec_overrides.yaml` handling is unit-tested only; pub workspaces (`resolution: workspace`) aren't supported; path dependencies inside excluded top-level folders (`build`, `android`, `ios`, …) aren't copied into the workspace. Compatibility with real apps is checked with D7's sample app (M3.7).
+- Flutter shims (M2.4): each plugin has one shim, for its current major. On Flutter 3.22 only 5 of the 13 can be used (shared_preferences, path_provider, in_app_purchase, sensors_plus, vibration); an app using one of the other 8 stops at build step 1 with exit 4. Older majors, or older-Flutter variants of a major, would be separate shims and aren't planned for M2.4. `doctor` shows each shim's minimum but doesn't check the installed SDK.
 - Flutter versions that still have `--web-renderer` (3.22.3 tested) use the HTML renderer on Android phone user agents unless told otherwise; see DECISIONS M2.1-e.
 
 ## Shims
@@ -579,19 +581,19 @@ A shim is a drop-in replacement for a native module with the same exported names
 
 | Shim id | Behavior | Bridge message |
 | --- | --- | --- |
-| `camera` | Pick or capture returns a sample photo from `seed/files/` (served at `/__seed/files/<path>`), or the default sample photo shipped with the runtime at `/__tapframe/samples/photo.jpg`; option `webcam: true` uses `getUserMedia` inside the app frame after visitor consent: a live `CameraView` preview and one captured frame per capture; picking from the library always returns the sample photo (a simulation); if the webcam is unavailable or refused, the sample photo is used | `camera.capture` (player shows shutter flash) |
+| `camera` | Pick or capture returns a sample photo from `seed/files/` (served at `/__seed/files/<path>`), or the default sample photo shipped with the runtime at `/__tapframe/samples/photo.jpg`; option `webcam: true` uses `getUserMedia` inside the app frame after visitor consent: a live `CameraView` preview and one captured frame per capture; picking from the library always returns the sample photo (a simulation); if the webcam is unavailable or refused, the sample photo is used. `webcam` is Expo only in v1: Flutter's `image_picker` shim always returns the sample photo (DECISIONS M2.4-e) | `camera.capture` (player shows shutter flash) |
 | `haptics` | No-op locally; tells the player | `haptics.impact`, `haptics.notify` |
 | `notifications` | Permissions granted; scheduled notifications fire after their delay with `setTimeout`; fake push token `ExponentPushToken[tapframe]` | `notification.show` |
 | `location` | Permissions granted; returns `options.coords` (default 51.5072, -0.1276); `watchPosition` emits once | `location.icon` |
 | `storage` | In-memory key/value seeded from the `storage` map in `seed/storage.json`; cleared on reset | none |
 | `secure-storage` | Same as `storage`, separate namespace, seeded from the `secureStorage` map | none |
 | `filesystem` | In-memory file tree seeded from `seed/files/`; document dir `/demo/documents/`, cache dir `/demo/cache/`. Seed files are fetched on first read; the boot data has no file list, so `readDirectoryAsync` lists a seed file only after it has been read | none |
-| `purchases` | Products from `options.products` (`[{ id, title, price }]`); purchase shows the sheet and resolves per reply; restore returns past demo purchases in this session | `purchase.sheet` |
+| `purchases` | Products from `options.products` (`[{ id, title, price }]`; Flutter also reads `description` and `currencyCode`, see Flutter shims); purchase shows the sheet and resolves per reply; restore returns past demo purchases in this session | `purchase.sheet` |
 | `auth` | Sign-in returns `options.user` (default `{ id: 'demo', name: 'Demo User', email: 'demo@example.com' }`) | none |
 | `share` | Opens the player's share sheet | `share.open` |
 | `media-library` | Save downloads the file in the browser and shows a toast | `toast.show` |
 | `biometrics` | Shows prompt, resolves per reply | `biometric.prompt` |
-| `sensors` | Emits fixed readings at 10 Hz from `options.values` | none |
+| `sensors` | Emits fixed readings at 10 Hz from `options.values` (format: Flutter shims › Options) | none |
 | `noop` | Generic: a `Proxy` module where every export is a function. Names ending in `Async` return a resolved Promise (of `undefined`); all others return `undefined`, so used as a component they render nothing. Built as CommonJS (`module.exports = Proxy`), the one exception to ESM shims: see Prebuilt shims | none |
 
 ### React Native module map (`adapter-expo/src/registry.ts`)
@@ -617,23 +619,62 @@ A shim is a drop-in replacement for a native module with the same exported names
 
 ### Flutter plugin map (`adapter-flutter/src/registry.ts`)
 
-| Plugin | Shim id | Major versions | API to cover in v1 |
-| --- | --- | --- | --- |
-| `image_picker` | `camera` | 1.x | `ImagePicker().pickImage`, `pickMultiImage` returning `XFile` |
-| `shared_preferences` | `storage` | 2.x | `SharedPreferences.getInstance` and all getters and setters |
-| `flutter_secure_storage` | `secure-storage` | 9.x | `read`, `write`, `delete`, `readAll`, `deleteAll` |
-| `path_provider` | `filesystem` | 2.x | `getApplicationDocumentsDirectory`, `getTemporaryDirectory`, `getApplicationSupportDirectory` (returns in-memory paths) |
-| `flutter_local_notifications` | `notifications` | 17.x+ | `initialize`, `show`, `zonedSchedule`, permission requests |
-| `geolocator` | `location` | 12.x+ | `checkPermission`, `requestPermission`, `getCurrentPosition`, `getPositionStream` |
-| `in_app_purchase` | `purchases` | 3.x | `isAvailable`, `queryProductDetails`, `buyNonConsumable`, `buyConsumable`, `purchaseStream` |
-| `google_sign_in` | `auth` | 6.x | `signIn`, `signOut`, `currentUser` |
-| `sign_in_with_apple` | `auth` | 6.x | `getAppleIDCredential` |
-| `share_plus` | `share` | 10.x | `Share.share`, `Share.shareXFiles` |
-| `local_auth` | `biometrics` | 2.x | `canCheckBiometrics`, `authenticate` |
-| `sensors_plus` | `sensors` | 6.x | `accelerometerEventStream`, `gyroscopeEventStream` |
-| `vibration` | `haptics` | 2.x | `Vibration.vibrate`, `hasVibrator` |
+Majors are the pub.dev majors current on 2026-11-28 (DECISIONS M2.4-a); an app on another major gets scan rule 2's note. "Needs" is the shim's minimum Flutter (Dart): its vendored release's `environment`, lowered to Flutter 3.22 / Dart 3.4 only where the shim resolves, analyzes clean and passes its tests on Flutter 3.22.3 (DECISIONS M2.4-c). `doctor` shows it; `tapframe build` enforces it (exit 4).
 
-Confirm current major versions on pub.dev when implementing; the column above is a starting point.
+| Plugin | Shim id | Major | Vendored release | Needs | API covered in v1 |
+| --- | --- | --- | --- | --- | --- |
+| `image_picker` | `camera` | 1.x | 1.2.4 | 3.41 (3.11) | `ImagePicker().pickImage`, `pickMultiImage`, `pickMedia`, `pickMultipleMedia` returning `XFile`; `pickVideo` returns null; `retrieveLostData` empty |
+| `shared_preferences` | `storage` | 2.x | 2.5.6 | 3.22 (3.4) | `SharedPreferences` (legacy), `SharedPreferencesAsync`, `SharedPreferencesWithCache`: all getters and setters |
+| `flutter_secure_storage` | `secure-storage` | 11.x | 11.2.0 | 3.32 (3.8) | `read`, `write`, `delete`, `readAll`, `deleteAll`, `containsKey` |
+| `path_provider` | `filesystem` | 2.x | 2.1.6 | 3.22 (3.4) | `getApplicationDocumentsDirectory`, `getTemporaryDirectory`, `getApplicationSupportDirectory`, `getLibraryDirectory`, `getApplicationCacheDirectory` (demo paths) |
+| `flutter_local_notifications` | `notifications` | 23.x | 23.0.4 (+ `flutter_local_notifications_web` 2.0.0 types) | 3.44 (3.12) | `initialize`, `show`, `zonedSchedule`, `periodicallyShow`, `pendingNotificationRequests`, `cancel`, `cancelAll`, permission requests |
+| `geolocator` | `location` | 14.x | 14.1.2 (+ `geolocator_web` 4.1.4 `WebSettings`) | 3.24 (3.5) | `checkPermission`, `requestPermission`, `isLocationServiceEnabled`, `getCurrentPosition`, `getLastKnownPosition`, `getPositionStream`, `distanceBetween`, `bearingBetween` |
+| `in_app_purchase` | `purchases` | 3.x | 3.3.1 | 3.22 (3.4) | `isAvailable`, `queryProductDetails`, `buyNonConsumable`, `buyConsumable`, `completePurchase`, `restorePurchases`, `purchaseStream` |
+| `google_sign_in` | `auth` | 7.x | 7.2.0 | 3.29 (3.7) | `GoogleSignIn.instance.initialize`, `authenticate`, `attemptLightweightAuthentication`, `authenticationEvents`, `authorizationClient`, `signOut`, `disconnect` |
+| `sign_in_with_apple` | `auth` | 8.x | 8.2.0 | 3.44 (3.12) | `getAppleIDCredential`, `isAvailable`, `getCredentialState`, `getKeychainCredential`, `SignInWithAppleButton` |
+| `share_plus` | `share` | 13.x | 13.3.1 | 3.38.1 (3.10) | `SharePlus.instance.share(ShareParams)`; the deprecated `Share.share`, `Share.shareUri`, `Share.shareXFiles` |
+| `local_auth` | `biometrics` | 3.x | 3.0.2 | 3.38 (3.10) | `canCheckBiometrics`, `isDeviceSupported`, `getAvailableBiometrics`, `authenticate` |
+| `sensors_plus` | `sensors` | 7.x | 7.1.1 | 3.19 (3.3) | `accelerometerEventStream`, `userAccelerometerEventStream`, `gyroscopeEventStream`, `magnetometerEventStream`, `barometerEventStream` |
+| `vibration` | `haptics` | 3.x | 3.2.1 | 3.22 (3.4) | `Vibration.vibrate` (duration, pattern, amplitude, preset), `hasVibrator`, `hasAmplitudeControl`, `hasCustomVibrationsSupport`, `cancel` |
+
+Tapframe itself needs Flutter 3.22 or newer (toolchain check), so a shim's lower minimum (sensors_plus) changes nothing.
+
+### Flutter shims (`dart/tapframe_shims/<plugin>/v<major>/`)
+
+**Design (DECISIONS M2.4-b).** Each shim is a Dart package named after the plugin: the plugin's public Dart files copied unchanged from the exact pub.dev release (`dart/tool/vendor.json` lists version, archive SHA-256, files and each edit with its reason; `pnpm dart:vendor` refuses a hash mismatch or an edit that doesn't match exactly once), plus one Tapframe implementation of the plugin's platform interface in `lib/src/tapframe/`, declared as the package's only (web) plugin with `registerWith([Object? registrar])`. No shim depends on a `*_web` / `*_for_web` package (it would register after the shim and replace it). Each shim carries an identical copy of the Dart bridge (`dart/tapframe_shims/_bridge/`, synced by `pnpm dart:sync`), which follows `packages/bridge-client`'s rules: never throws, 60 s timeout values, options merged by shim id, seeds from the boot data, each call logged once as `[tapframe] <module>.<fn>`.
+
+**Options (DECISIONS M2.4-d).** Read from `manifest.shims[<shim id>]` like the Expo shims; where the formats differ from the Shims table:
+
+| Shim id | Flutter option format |
+| --- | --- |
+| `storage` (shared_preferences) | Seeds from `seed/storage.json` › `storage`. A value that parses as a JSON number, boolean or list of strings becomes that type; anything else stays text. Legacy `SharedPreferences` sees them under its default `flutter.` prefix |
+| `sensors` | `options.values`: `{ accelerometer: {x,y,z}, userAccelerometer: {x,y,z}, gyroscope: {x,y,z}, magnetometer: {x,y,z}, barometer: { pressure } }`; defaults accelerometer 0 / 9.81 / 0, userAccelerometer and gyroscope 0 / 0 / 0, magnetometer 0 / 22 / -42 µT, barometer 1013.25 hPa; a missing axis keeps its default; 10 Hz |
+| `purchases` | `options.products`: `[{ id, title, price, description?, currencyCode? }]`; `currencyCode` defaults to `USD`; `rawPrice` is parsed from `price` |
+| `location` | `options.coords` `{ latitude, longitude }`; the status bar icon shows for 2 s per read and stays on while a position stream has a listener |
+| `auth` | `options.user` `{ id, name, email, photoUrl? }` for both google_sign_in and sign_in_with_apple |
+| `camera` | `options.photo` (a path in `seed/files/`) or the runtime's sample photo; `webcam` is ignored |
+
+**Limitations per plugin.** All are demo behaviour, not errors:
+
+| Plugin | Limitations |
+| --- | --- |
+| image_picker | Sample photo only; max size and quality ignored; multi-pick returns one photo; video picks return null |
+| shared_preferences | `getDouble` on a whole-number seed (`"2"`) fails because it's an int; an app that calls `setPrefix` doesn't see the legacy seeds |
+| flutter_secure_storage | Platform options ignored; `isCupertinoProtectedDataAvailable` returns null |
+| path_provider | Paths only: `dart:io` file operations on them still throw on the web; external storage and downloads return null |
+| flutter_local_notifications | Banner shows title and body only (icons, images, actions ignored); `matchDateTimeComponents` repeats fire once; periodic ones only while the demo runs; tapping the banner doesn't call `onDidReceiveNotificationResponse`; schedules more than 24.8 days ahead never fire; Android/iOS-specific implementations resolve to null, as on the web |
+| geolocator | One fixed position; streams emit once; location settings ignored |
+| in_app_purchase | Products from options only; restore re-sends this session's non-consumables; no Android/StoreKit platform addition; store country US |
+| google_sign_in | No account picker: `authenticate` signs in the demo user at once; lightweight sign-in finds the user only after that; a `photoUrl` option makes the avatar widget load that image (the runtime CSP decides whether it can) |
+| sign_in_with_apple | No dialog; `getKeychainCredential` returns a demo credential instead of throwing |
+| share_plus | Files aren't passed to the sheet (text, title and link only) |
+| local_auth | A cancelled prompt returns false instead of throwing `LocalAuthException`; options ignored |
+| sensors_plus | Fixed readings at 10 Hz whatever `samplingPeriod` asks |
+| vibration | Patterns and presets are one impact (strength from the highest amplitude); `cancel` does nothing |
+
+**Licences (DECISIONS M2.4-i).** The copied files keep their upstream licences (BSD-3-Clause, MIT, BSD-2-Clause; image_picker's LICENSE also carries an Apache-2.0 notice) and copyright headers unchanged. Each shim folder has `LICENSE` with only the upstream licence texts (several sources: each under its package name, separated by a line of 80 hyphens, the format `flutter build` reads, so all of them appear in the demo's `assets/NOTICES`), the upstream `AUTHORS` file where the release has one, and a generated `NOTICE.md` (sources, hashes, copied files, edits, and which files are Tapframe's). Tapframe's own files (`pubspec.yaml`, `lib/src/tapframe/`, `test/`) aren't covered by those licences, and Tapframe's licence doesn't apply to the copied files. The CLI ships all three files with each shim.
+
+**Checks.** `pnpm test` runs the consistency checks without Flutter (registry ↔ folders ↔ `vendor.json`, minimums, one web plugin, bridge copies, licence files, no `*_web` dependency). `pnpm dart:check <flutter-sdk>` runs pub get, analyze and the Dart tests for one SDK, skipping shims whose minimum is higher; it needs a Flutter SDK, so it isn't in `pnpm test` or CI yet.
 
 ### Handled by the client script, not shims
 
@@ -1089,7 +1130,7 @@ The 3-second first-load goal is measured as: time from the play click to `app.st
 
 ### pub.dev
 
-- `dart/tapframe_flutter` and `dart/tapframe_shims` published with `dart pub publish` from CI using a verified publisher (the product domain).
+- `dart/tapframe_flutter` published with `dart pub publish` from CI using a verified publisher (the product domain). Each shim package is named after the plugin it stands in for (`image_picker`, …), so the shims can't be published to pub.dev under those names; they ship inside the CLI only (DECISIONS M2.4-f). Publishing them separately would need new names and is an open item for the release phase.
 - The CLI embeds the same version of the Dart shim sources, so builds work offline and stay matched to the CLI version.
 
 ### CDN (player)

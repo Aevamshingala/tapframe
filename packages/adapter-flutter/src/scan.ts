@@ -15,7 +15,7 @@ import {
   readYamlFile,
   str,
 } from './pubspec.js';
-import { REGISTRY } from './registry.js';
+import { REGISTRY, requirementNote } from './registry.js';
 import { lastLines, runProcess, type Runner } from './run.js';
 import { majorLabel } from './versions.js';
 
@@ -122,7 +122,12 @@ function scanRules(
         note: `Its installed version isn't known. ${PUB_GET_FIX}`,
       };
     }
-    if (entry.majors.includes(label)) return { name, status: 'shimmed', shim: entry.shim };
+    if (entry.majors.includes(label)) {
+      const req = entry.requires[label];
+      return req
+        ? { name, status: 'shimmed', shim: entry.shim, note: requirementNote(req) }
+        : { name, status: 'shimmed', shim: entry.shim };
+    }
     const supported = entry.majors.map((m) => `${m}.x`).join(' or ');
     return {
       name,

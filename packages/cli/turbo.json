@@ -3,6 +3,14 @@
   "extends": ["//"],
   "tasks": {
     "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/dart/tapframe_shims/**",
+        "!$TURBO_ROOT$/dart/**/.dart_tool/**",
+        "!$TURBO_ROOT$/dart/**/build/**",
+        "!$TURBO_ROOT$/dart/**/pubspec.lock",
+        "!$TURBO_ROOT$/dart/**/.flutter-plugins*"
+      ],
       "outputs": ["dist/**", "assets/**"]
     }
   }

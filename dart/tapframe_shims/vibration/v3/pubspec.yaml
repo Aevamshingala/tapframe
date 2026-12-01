@@ -1,0 +1,24 @@
+name: vibration
+description: Tapframe demo stand-in for vibration 3.x (spec › Shims › haptics). Not published.
+version: 3.2.1
+publish_to: none
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+  flutter: '>=3.22.0'
+
+flutter:
+  plugin:
+    platforms:
+      web:
+        pluginClass: TapframeVibration
+        fileName: src/tapframe/vibration_tapframe.dart
+
+dependencies:
+  flutter:
+    sdk: flutter
+  vibration_platform_interface: ^0.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

@@ -1,0 +1,8 @@
+analyzer:
+  exclude:
+    - build/**
+  errors:
+    # The vendored lib/src/ files import package:flutter/material.dart and cupertino.dart,
+    # deprecated from Flutter 3.47; upstream sign_in_with_apple 8.2.0 reports the same. Tapframe's
+    # own files use no deprecated API (the other shims analyze clean with this rule on).
+    deprecated_member_use: ignore

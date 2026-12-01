@@ -4,7 +4,9 @@ import { access, copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/pr
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { CoreError, type BuildContext, type BuildOutput } from '@tapframe/core';
 import { isMap, isScalar, isSeq, parseDocument, type Document } from 'yaml';
+import { obj, readYamlFile, str } from './pubspec.js';
 import { lastLines, runProcess, type Runner } from './run.js';
+import { REGISTRY } from './registry.js';
 import { PUB_GET_ARGS, scanProject, type ScannedModule } from './scan.js';
 import { readFlutterVersion } from './toolchain.js';
 import { atLeast, majorLabel, parseVersion } from './versions.js';
@@ -271,14 +273,44 @@ async function exists(path: string): Promise<boolean> {
   );
 }
 
-/** Step 1: copies each shimmed plugin's shim package. Returns the plugins copied. */
+/** The Flutter and Dart versions the build uses (`flutter --version --machine`). */
+export type Toolchain = { flutter: string; dart?: string };
+
+/** The lowest Flutter and Dart a shim's pubspec allows (`>=x.y.z` or `^x.y.z`). */
+export async function shimFloors(dir: string): Promise<{ flutter?: string; dart?: string }> {
+  const env = obj(obj(await readYamlFile(join(dir, 'pubspec.yaml'))).environment);
+  const floor = (v: unknown) => /(?:\^|>=\s*)(\d+\.\d+\.\d+)/.exec(str(v) ?? '')?.[1];
+  return { flutter: floor(env.flutter), dart: floor(env.sdk) };
+}
+
+/** `version` (e.g. `3.4.4`, or `3.5.0 (build …)`) is `floor` or newer; unknown → true. */
+function meets(version: string | undefined, floor: string | undefined): boolean {
+  const v = version ? parseVersion(version.split(/\s/)[0]!) : null;
+  const f = floor ? parseVersion(floor) : null;
+  return !v || !f || atLeast(v, f);
+}
+
+/** The higher of two versions (either may be missing). */
+function higher(a: string | undefined, b: string | undefined): string | undefined {
+  if (!a || !b) return a ?? b;
+  return meets(a, b) ? a : b;
+}
+
+/**
+ * Step 1: copies each shimmed plugin's shim package. A shim needs the Flutter and Dart its
+ * pubspec allows (it's the latest release of its major, DECISIONS M2.4-c), so a shim newer than
+ * [toolchain] stops the build (exit 4) before anything is copied. Returns the plugins copied.
+ */
 export async function copyShims(
   modules: readonly ScannedModule[],
   shimsDir: string,
   workDir: string,
+  toolchain?: Toolchain,
 ): Promise<string[]> {
-  const copied: string[] = [];
+  const found: [string, string][] = [];
   const missing: string[] = [];
+  const tooNew: string[] = [];
+  let neededFlutter: string | undefined;
   for (const m of modules) {
     if (m.status !== 'shimmed') continue;
     const label = m.version ? majorLabel(m.version) : null;
@@ -287,8 +319,21 @@ export async function copyShims(
       missing.push(`${m.name}${label ? ` ${label}.x` : ''}`);
       continue;
     }
-    await cp(from, join(workDir, WORKSPACE_SHIMS, m.name), { recursive: true });
-    copied.push(m.name);
+    const floors = await shimFloors(from);
+    // A Dart floor can need a newer Flutter than the pubspec's own `flutter` floor (registry).
+    const flutterNeeded = higher(floors.flutter, REGISTRY[m.name]?.requires[label!]?.flutter);
+    if (
+      toolchain &&
+      (!meets(toolchain.flutter, floors.flutter) || !meets(toolchain.dart, floors.dart))
+    ) {
+      tooNew.push(
+        `${m.name} ${label}.x: the shim needs Flutter ${flutterNeeded ?? '?'} (Dart ${floors.dart ?? '?'}) or newer`,
+      );
+      // The highest Flutter any of them needs.
+      neededFlutter = higher(neededFlutter, flutterNeeded);
+      continue;
+    }
+    found.push([m.name, from]);
   }
   if (missing.length > 0) {
     throw new CoreError(
@@ -298,7 +343,19 @@ export async function copyShims(
       missing.map((name) => `${name}: no Dart shim in this tapframe install`),
     );
   }
-  return copied;
+  if (tooNew.length > 0) {
+    const dart = toolchain?.dart ? ` (Dart ${toolchain.dart.split(/\s/)[0]})` : '';
+    throw new CoreError(
+      'toolchain-missing',
+      `${tooNew.length === 1 ? 'A Dart shim needs' : `${tooNew.length} Dart shims need`} a newer Flutter than ${toolchain!.flutter}${dart}.`,
+      `Build the demo with Flutter ${neededFlutter ?? 'the version listed'} or newer (flutter upgrade), then build again.`,
+      tooNew,
+    );
+  }
+  for (const [name, from] of found) {
+    await cp(from, join(workDir, WORKSPACE_SHIMS, name), { recursive: true });
+  }
+  return found.map(([name]) => name);
 }
 
 /** Where step 2's overrides go: pubspec_overrides.yaml when it has its own section (pub uses it). */
@@ -315,9 +372,13 @@ export async function prepareWorkspace(
   modules: readonly ScannedModule[],
   flutterVersion: string,
   deps: Pick<BuildDeps, 'shimsDir' | 'fontsDir'>,
+  dartVersion?: string,
 ): Promise<{ shims: string[]; roboto: boolean }> {
   const { projectDir, workDir, log } = ctx;
-  const shims = await copyShims(modules, deps.shimsDir, workDir);
+  const shims = await copyShims(modules, deps.shimsDir, workDir, {
+    flutter: flutterVersion,
+    ...(dartVersion ? { dart: dartVersion } : {}),
+  });
   const target = await overridesFile(workDir);
   let roboto = false;
   for (const file of ['pubspec.yaml', 'pubspec_overrides.yaml']) {
@@ -364,7 +425,13 @@ export async function build(ctx: BuildContext, deps: BuildDeps): Promise<BuildOu
   if (missing.length > 0) throw missingFlagsError(flutterVersion, missing);
 
   const modules = await scanProject(ctx.projectDir, { run });
-  const { roboto } = await prepareWorkspace(ctx, modules, flutterVersion, deps);
+  const { roboto } = await prepareWorkspace(
+    ctx,
+    modules,
+    flutterVersion,
+    deps,
+    version.flutter.dartSdkVersion,
+  );
 
   // 4. Packages.
   const pub = await run('flutter', PUB_GET_ARGS, workDir, { onLine });

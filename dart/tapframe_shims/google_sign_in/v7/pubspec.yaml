@@ -1,0 +1,24 @@
+name: google_sign_in
+description: Tapframe demo stand-in for google_sign_in 7.x (spec › Shims › auth). Not published.
+version: 7.2.0
+publish_to: none
+
+environment:
+  sdk: ^3.7.0
+  flutter: '>=3.29.0'
+
+flutter:
+  plugin:
+    platforms:
+      web:
+        pluginClass: TapframeGoogleSignIn
+        fileName: src/tapframe/google_sign_in_tapframe.dart
+
+dependencies:
+  flutter:
+    sdk: flutter
+  google_sign_in_platform_interface: ^3.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

@@ -1,0 +1,17 @@
+name: tapframe_shim_bridge
+description: Source of the bridge every Tapframe Dart shim carries a copy of. Not published.
+publish_to: none
+version: 0.0.0
+
+environment:
+  # Flutter 3.22 (Dart 3.4) is the oldest supported Flutter (DECISIONS M2.1-a).
+  sdk: '>=3.4.0 <4.0.0'
+  flutter: '>=3.22.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

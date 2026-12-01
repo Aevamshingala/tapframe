@@ -1,0 +1,29 @@
+name: local_auth
+description: Tapframe demo stand-in for local_auth 3.x (spec › Shims › biometrics). Not published.
+version: 3.0.2
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+  flutter: '>=3.38.0'
+
+flutter:
+  plugin:
+    platforms:
+      web:
+        pluginClass: TapframeLocalAuth
+        fileName: src/tapframe/local_auth_tapframe.dart
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # For the AuthMessages types lib/src/local_auth.dart imports (Android, Apple, Windows); these
+  # packages register no web plugin.
+  local_auth_android: ^2.0.0
+  local_auth_darwin: ^2.0.0
+  local_auth_platform_interface: ^1.1.0
+  local_auth_windows: ^2.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

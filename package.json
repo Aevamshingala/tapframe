@@ -16,7 +16,10 @@
     "size": "turbo run size",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "simple-git-hooks"
+    "prepare": "simple-git-hooks",
+    "dart:check": "node dart/tool/check.mjs",
+    "dart:sync": "node dart/tool/sync-bridge.mjs",
+    "dart:vendor": "node dart/tool/vendor.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

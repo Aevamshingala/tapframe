@@ -1,0 +1,24 @@
+name: image_picker
+description: Tapframe demo stand-in for image_picker 1.x (spec › Shims › camera). Not published.
+version: 1.2.4
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+  flutter: '>=3.41.0'
+
+flutter:
+  plugin:
+    platforms:
+      web:
+        pluginClass: TapframeImagePicker
+        fileName: src/tapframe/image_picker_tapframe.dart
+
+dependencies:
+  flutter:
+    sdk: flutter
+  image_picker_platform_interface: ^2.11.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

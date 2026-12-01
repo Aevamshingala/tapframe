@@ -13,6 +13,13 @@ packages/cli/assets/
 *.tapframe
 *.tapframe.zip
 
+# Dart / Flutter package tooling (dart/)
+dart/**/.dart_tool/
+dart/**/build/
+dart/**/pubspec.lock
+dart/**/.flutter-plugins
+dart/**/.flutter-plugins-dependencies
+
 # Playwright
 test-results/
 playwright-report/

@@ -1,0 +1,24 @@
+name: path_provider
+description: Tapframe demo stand-in for path_provider 2.x (spec › Shims › filesystem). Not published.
+version: 2.1.6
+publish_to: none
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+  flutter: '>=3.22.0'
+
+flutter:
+  plugin:
+    platforms:
+      web:
+        pluginClass: TapframePathProvider
+        fileName: src/tapframe/path_provider_tapframe.dart
+
+dependencies:
+  flutter:
+    sdk: flutter
+  path_provider_platform_interface: ^2.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

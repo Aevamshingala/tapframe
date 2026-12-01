@@ -1,5 +1,7 @@
 // `tapframe doctor` (spec › CLI package › Commands): run the adapter's scan() and print each
-// dependency as works on web, shimmed or blocking. Exit 1 if anything blocks, else 0.
+// dependency as works on web, shimmed or blocking. Exit 1 if anything blocks, else 0. Scan only:
+// a shimmed line shows its note (a Flutter shim's minimum Flutter/Dart, DECISIONS M2.4-h); whether
+// the installed SDK meets it is checked by `tapframe build`.
 import type { ModuleReport } from '@tapframe/core';
 import { loadProjectConfig } from '../config.js';
 import { EXIT, type ExitCode } from '../errors.js';
@@ -46,7 +48,7 @@ export async function runDoctor(
     const shim = m.shim ? ` (${m.shim})` : '';
     const note = m.note ? `: ${m.note}` : '';
     log.info(
-      `  ${LABELS[m.status].padEnd(width)}  ${m.name}${shim}${m.status === 'blocking' || m.status === 'ignored' ? note : ''}`,
+      `  ${LABELS[m.status].padEnd(width)}  ${m.name}${shim}${m.status === 'web' ? '' : note}`,
     );
   }
   const count = (s: ModuleReport['status']) => modules.filter((m) => m.status === s).length;

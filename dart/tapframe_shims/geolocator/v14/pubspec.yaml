@@ -1,0 +1,30 @@
+name: geolocator
+description: Tapframe demo stand-in for geolocator 14.x (spec › Shims › location). Not published.
+version: 14.1.2
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+  flutter: '>=2.8.0'
+
+flutter:
+  plugin:
+    platforms:
+      web:
+        pluginClass: TapframeGeolocator
+        fileName: src/tapframe/geolocator_tapframe.dart
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # AndroidSettings, AppleSettings, … are part of the public API; these packages register no web
+  # plugin. geolocator_web is left out: WebSettings is vendored (see NOTICE.md).
+  geolocator_android: ^5.1.0
+  geolocator_apple: ^2.3.14
+  geolocator_platform_interface: ^4.4.0
+
+dev_dependencies:
+  # Pinned by flutter_test; for fakeAsync in the timer tests.
+  fake_async: any
+  flutter_test:
+    sdk: flutter

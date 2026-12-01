@@ -1,0 +1,25 @@
+name: sign_in_with_apple
+description: Tapframe demo stand-in for sign_in_with_apple 8.x (spec › Shims › auth). Not published.
+version: 8.2.0
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.44.0'
+
+flutter:
+  plugin:
+    platforms:
+      web:
+        pluginClass: TapframeSignInWithApple
+        fileName: src/tapframe/sign_in_with_apple_tapframe.dart
+
+dependencies:
+  flutter:
+    sdk: flutter
+  meta: ^1.3.0
+  sign_in_with_apple_platform_interface: ^2.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

@@ -266,13 +266,14 @@ describe('readAppInfo', () => {
 });
 
 describe('scan', () => {
-  it('rule 1: a registry plugin at a supported major → shimmed with its shim id', async () => {
+  it('rule 1: a registry plugin at a supported major → shimmed with its shim id and minimum', async () => {
     await pubspec('  image_picker: ^1.1.2');
     await resolved({ image_picker: { version: '1.1.2', flutter: PLUGIN_WEB } });
     expect(await report('image_picker')).toEqual({
       name: 'image_picker',
       status: 'shimmed',
       shim: 'camera',
+      note: 'shim needs Flutter 3.41.0 (Dart 3.11.0) or newer',
     });
   });
 
@@ -338,8 +339,16 @@ describe('scan', () => {
 
   it('every registry entry matches the spec plugin map (13 plugins)', () => {
     expect(Object.keys(REGISTRY)).toHaveLength(13);
-    expect(REGISTRY.sign_in_with_apple).toEqual({ shim: 'auth', majors: ['6'] });
-    expect(REGISTRY.vibration).toEqual({ shim: 'haptics', majors: ['2'] });
+    expect(REGISTRY.sign_in_with_apple).toEqual({
+      shim: 'auth',
+      majors: ['8'],
+      requires: { '8': { flutter: '3.44.0', dart: '3.12.0' } },
+    });
+    expect(REGISTRY.vibration).toEqual({
+      shim: 'haptics',
+      majors: ['3'],
+      requires: { '3': { flutter: '3.22.0', dart: '3.4.0' } },
+    });
   });
 
   it('relative rootUris (path dependencies) resolve from .dart_tool/', async () => {

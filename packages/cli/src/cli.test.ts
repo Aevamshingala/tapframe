@@ -332,7 +332,10 @@ describe('tapframe doctor', () => {
     const r = await cli(['doctor']);
     expect(r.code).toBe(0);
     expect(r.out).toContain('Flutter project: 3 dependencies');
-    expect(r.out).toMatch(/shimmed\s+image_picker \(camera\)/);
+    // Scan only: the shim's minimum is shown, the installed Flutter isn't checked (build does).
+    expect(r.out).toMatch(
+      /shimmed\s+image_picker \(camera\): shim needs Flutter 3\.41\.0 \(Dart 3\.11\.0\) or newer/,
+    );
     expect(r.out).toMatch(/works on web\s+intl/);
   });
 

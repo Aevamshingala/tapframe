@@ -1,0 +1,25 @@
+name: flutter_secure_storage
+description: Tapframe demo stand-in for flutter_secure_storage 11.x (spec › Shims › secure-storage). Not published.
+version: 11.2.0
+publish_to: none
+
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+  flutter: '>=3.19.0'
+
+flutter:
+  plugin:
+    platforms:
+      web:
+        pluginClass: TapframeSecureStorage
+        fileName: src/tapframe/flutter_secure_storage_tapframe.dart
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_secure_storage_platform_interface: ^2.1.0
+  meta: ^1.16.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

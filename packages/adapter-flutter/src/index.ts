@@ -19,6 +19,8 @@ export {
   type BuildFlag,
   buildWebArgs,
   copyShims,
+  shimFloors,
+  type Toolchain,
   declaresRoboto,
   DEFAULT_STATUS_BAR,
   FONT_DIR,
@@ -39,7 +41,7 @@ export {
 export { applicationIdFrom, GRADLE_FILES, readAppInfo, type AppInfo } from './app-info.js';
 export { detectProject } from './detect.js';
 export { readPubspec, readYamlFile } from './pubspec.js';
-export { REGISTRY, type RegistryEntry } from './registry.js';
+export { REGISTRY, requirementNote, type RegistryEntry, type ShimRequirement } from './registry.js';
 export {
   lastLines,
   runProcess,

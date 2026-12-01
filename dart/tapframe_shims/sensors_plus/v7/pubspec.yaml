@@ -1,0 +1,24 @@
+name: sensors_plus
+description: Tapframe demo stand-in for sensors_plus 7.x (spec › Shims › sensors). Not published.
+version: 7.1.1
+publish_to: none
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+  flutter: '>=3.19.0'
+
+flutter:
+  plugin:
+    platforms:
+      web:
+        pluginClass: TapframeSensors
+        fileName: src/tapframe/sensors_plus_tapframe.dart
+
+dependencies:
+  flutter:
+    sdk: flutter
+  sensors_plus_platform_interface: ^2.0.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
