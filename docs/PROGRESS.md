@@ -6,6 +6,60 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M2.5: `client.js` Flutter touch conversion (2026-12-03)
+
+**Status:** ☑ approved 2026-12-03 with M2.5-a. Committed on its own.
+
+**Requirement:** ROADMAP M2.5, spec › Client script › 7. Touch emulation (Flutter apps), DECISIONS M2.1-f. Acceptance: drag on a Flutter list scrolls in 3 browsers; client.js still within 15 KB gz. `fixtures/flutter-basic` is M2.6, so a throwaway Flutter app with a 200-item `ListView` stood in for the list.
+
+**Plan:** implement the conversion in `touch.ts` (Spike 2's harness wasn't kept, so written from the spec) → jsdom unit tests → a Playwright E2E in the runtime suite with a Flutter-framework demo that draws in a shadow root → real `tapframe build` of a probe app on Flutter 3.50.1 and 3.22.3, dragged in `tapframe preview` in 3 browsers.
+
+**Files:**
+
+- `packages/runtime/src/client/touch.ts`: `installTouch(win, 'drag-scroll' | 'pointer-touch')` (was a boolean); new `installPointerTouch`.
+- `packages/runtime/src/client/install.ts`: Flutter manifests get `'pointer-touch'`.
+- `packages/runtime/src/client/client.test.ts`: the "no drag-to-scroll for Flutter (M2.5)" placeholder replaced by 5 conversion tests.
+- `packages/runtime/e2e/fixtures.ts` (new `flutter.tapframe` demo), `packages/runtime/e2e/flutter-touch.spec.ts` (new).
+- Spec (client.js › Touch emulation), DECISIONS (M2.5-a), ROADMAP, SECURITY.
+
+**Changes:**
+
+- On fine pointers, for Flutter apps, window capture-phase listeners on `pointerdown/move/up/cancel` stop each mouse pointer event (`stopImmediatePropagation`) and dispatch a `PointerEvent` on `composedPath()[0]` with `pointerType: 'touch'`, `pointerId: 1`, `isPrimary: true`, same client/screen coordinates and modifier keys, `buttons` 1 / `pressure` 0.5 while pressed and 0 on up/cancel, `bubbles`, `composed`.
+- Only a primary-button press converts; hover moves and other buttons are dropped; release outside the frame → `pointerup` on the next move; a new press while one is active → `pointercancel` first; touch and pen pass through (M2.5-a, proposed).
+- The original event isn't `preventDefault`ed, so the finger dot (mouse events) keeps working; wheel scrolling untouched. React Native drag-to-scroll unchanged.
+
+**Tests and results:**
+
+- Unit (jsdom): `vitest run src/client` 53/53. New: press → touch events on the shadow-root target with the same coordinates; hover and right-button dropped; pen untouched; release-outside → `pointerup`, double down → `pointercancel`; no drag-to-scroll for Flutter. The first run caught a bug (a normal `pointerup` carried `buttons: 1`), fixed.
+- Runtime E2E (Playwright 1.65.1, Windows): full suite 54/54 in Chromium, Firefox, WebKit, incl. the new `flutter-touch.spec.ts`: hover sends nothing; a drag reaches the app as `pointerdown` → ≥ 5 `pointermove` → `pointerup`, all `touch`/id 1/primary, target inside the shadow root, coordinates equal to the mouse's in the frame; a right-click sends nothing. (The new test first failed on its own expectation: the iframe's 2 px border; fixed in the test.)
+- Size: `pnpm size` client.js **4.8 KB gz** (limit 15 KB); runtime.js + sw.js 20.81 KB (30 KB).
+- **Real Flutter, acceptance:** probe app (200-item `ListView.builder`, offset and taps published on `window` via `dart:js_interop`) built with `tapframe build`, played in `tapframe preview` (player at its default scale, 359×763 frame), mouse drag of 40 % of the frame height, then one click:
+
+  | Flutter          | Browser  | Scroll offset after drag | Taps after drag | Taps after click | Outside requests | Page errors |
+  | ---------------- | -------- | ------------------------ | --------------- | ---------------- | ---------------- | ----------- |
+  | 3.50.1 (13.8 MB) | Chromium | 0 → 315                  | 0               | 1                | 0                | 0           |
+  | 3.50.1           | Firefox  | 0 → 578                  | 0               | 1                | 0                | 0           |
+  | 3.50.1           | WebKit   | 0 → 1630                 | 0               | 1                | 0                | 0           |
+  | 3.22.3 (7.4 MB)  | Chromium | 0 → 353                  | 0               | 1                | 0                | 0           |
+  | 3.22.3           | Firefox  | 0 → 416                  | 0               | 1                | 0                | 0           |
+  | 3.22.3           | WebKit   | 0 → 867                  | 0               | 1                | 0                | 0           |
+
+  Offsets differ because Flutter adds a fling from the release velocity, which depends on event timing per browser. WebKit is Playwright's WebKit on Windows, not real Safari (D9).
+
+- Workspace: Prettier clean, `pnpm typecheck` 20/20, `pnpm lint` 11/11, `pnpm test` 20/20 tasks, 993 tests (runtime 215).
+
+**Security:** see SECURITY change log (M2.5). No new control or risk.
+
+**Remaining issues / limitations:**
+
+- M2.5-a (which events convert) approved 2026-12-03.
+- Multi-touch gestures (pinch, two-finger) can't be made with one mouse; only one finger is emulated.
+- Hover effects in Flutter apps don't show (by design: phones have no hover). Right-click does nothing in Flutter demos.
+- The drag-scroll E2E against `fixtures/flutter-basic` is M2.6; the probe app above isn't kept in the repo.
+- Real Safari/iOS untested (D9).
+
+---
+
 ## M2.4: Dart shims (13 plugins) + `tapframe_flutter` (2026-11-28)
 
 **Status:** ☑ approved 2026-12-01 with M2.4-c…g, after the user's two clarifications (M2.4-h `doctor` minimums, M2.4-i licences, below). Spec updated. Committed on its own.

@@ -8,17 +8,17 @@ Each task's full report (plan, files, changes, tests, results, remaining issues)
 
 ## Current status
 
-|                      |                                                                                                                                 |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Updated              | 2026-12-01                                                                                                                      |
-| Phase / milestone    | Phase 1 · Milestone 1 closed (M1.14 deferred) · Milestone 2 in progress                                                         |
-| Last completed       | M2.4 Dart shims (13 plugins) + `tapframe_flutter`, approved 2026-12-01 (M2.4-c…g, with M2.4-h doctor minimums, M2.4-i licences) |
-| In progress          | —                                                                                                                               |
-| Next up              | M2.5 `client.js` Flutter touch conversion, after review (M1.14 deferred by the user)                                            |
-| Milestone 0 progress | 8 / 8 tasks done, accepted                                                                                                      |
-| Milestone 1 progress | 13 / 14 tasks done (M1.1–M1.13 approved; M1.14 deferred)                                                                        |
-| Milestone 2 progress | 4 / 6 tasks done (M2.1–M2.4 approved)                                                                                           |
-| Blockers             | Open inputs: D4 GitHub remote, D6 MommyColor path (M1.14), D7 Flutter app, D9 Mac/iPhone (no real Safari claims until tested)   |
+|                      |                                                                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Updated              | 2026-12-03                                                                                                                    |
+| Phase / milestone    | Phase 1 · Milestone 1 closed (M1.14 deferred) · Milestone 2 in progress                                                       |
+| Last completed       | M2.5 `client.js` Flutter touch conversion, approved 2026-12-03 (M2.5-a)                                                       |
+| In progress          | M2.6 `fixtures/flutter-basic` + Flutter E2E                                                                                   |
+| Next up              | Milestone 3 after M2.6 (M1.14 deferred by the user)                                                                           |
+| Milestone 0 progress | 8 / 8 tasks done, accepted                                                                                                    |
+| Milestone 1 progress | 13 / 14 tasks done (M1.1–M1.13 approved; M1.14 deferred)                                                                      |
+| Milestone 2 progress | 5 / 6 tasks done (M2.1–M2.5 approved)                                                                                         |
+| Blockers             | Open inputs: D4 GitHub remote, D6 MommyColor path (M1.14), D7 Flutter app, D9 Mac/iPhone (no real Safari claims until tested) |
 
 ---
 
@@ -70,8 +70,8 @@ Each task's full report (plan, files, changes, tests, results, remaining issues)
 | M2.2 | `adapter-flutter`: detect, toolchain, app info, scan (major-version check)                                                                         | M2.1         | Tests on fake `pubspec.yaml`/`pubspec.lock`/`package_config.json`, one per scan rule, plus the version-mismatch note text                                                                                                            | ☑ approved 2026-11-28                     |
 | M2.3 | `adapter-flutter` build: shim copy, override merge, Roboto fallback (Flutter < 3.47), flag probing, service worker removal (no entrypoint: M2.1-b) | M2.2, M2.1-e | Unit tests: override merge (an existing override wins), Roboto added only below 3.47 and only when no `Roboto` family is declared, flag drop with a warning, service worker registration removed; a real build produces a valid file | ☑ approved 2026-11-28                     |
 | M2.4 | `dart/tapframe_shims` (13 plugins) + `dart/tapframe_flutter`                                                                                       | M2.1         | Each shim compiles against its major version's public API used in the fixture; `dart analyze` clean; Dart tests where feasible                                                                                                       | ☑ approved 2026-12-01                     |
-| M2.5 | `client.js` Flutter touch conversion                                                                                                               | M2.1         | Drag on a Flutter list scrolls in 3 browsers; still within 15 KB gz                                                                                                                                                                  | ☐                                         |
-| M2.6 | `fixtures/flutter-basic` + Flutter E2E in `e2e.yml`                                                                                                | M2.3–M2.5    | All applicable E2E scenarios pass in 3 browsers, including drag scroll                                                                                                                                                               | ☐                                         |
+| M2.5 | `client.js` Flutter touch conversion                                                                                                               | M2.1         | Drag on a Flutter list scrolls in 3 browsers; still within 15 KB gz                                                                                                                                                                  | ☑ done (2026-12-03), approved with M2.5-a |
+| M2.6 | `fixtures/flutter-basic` + Flutter E2E in `e2e.yml`                                                                                                | M2.3–M2.5    | All applicable E2E scenarios pass in 3 browsers, including drag scroll                                                                                                                                                               | ◐                                         |
 
 Later, needs approval before starting: Flutter size and first-frame optimisation (DECISIONS M2.1-g performance gap, M2.1-h size).
 

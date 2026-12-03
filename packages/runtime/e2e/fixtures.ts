@@ -84,6 +84,21 @@ document.getElementById('item').addEventListener('click', () => window.__clicks+
 })();
 </script></body></html>`);
 
+const flutterHtml = injectClientHtml(`<!doctype html>
+<html><head><meta charset="utf-8"></head>
+<body style="margin:0"><flt-glass-pane style="display:block;height:300px"></flt-glass-pane>
+<script>
+const pane = document.querySelector('flt-glass-pane');
+const canvas = pane.attachShadow({ mode: 'open' }).appendChild(document.createElement('canvas'));
+canvas.style.cssText = 'display:block;width:100%;height:300px';
+window.__pointers = [];
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
+  addEventListener(type, (e) => window.__pointers.push({
+    type, pointerType: e.pointerType, pointerId: e.pointerId, isPrimary: e.isPrimary,
+    inShadow: e.composedPath()[0] === canvas, x: e.clientX, y: e.clientY, buttons: e.buttons,
+  }));
+</script></body></html>`);
+
 const replayChecks = `
   out.replay = await status(fetch('https://api.fixture.test/hello?_=' + Date.now()));
   out.replayAgain = await status(fetch('https://api.fixture.test/hello'));
@@ -127,6 +142,16 @@ export function writeFixtures(): void {
 
   writeFileSync(join(OUT, 'demo-a.tapframe'), replay('{"demo":"A"}'));
   writeFileSync(join(OUT, 'demo-b.tapframe'), replay('{"demo":"B"}'));
+
+  // M2.5: a Flutter-framework app that, like Flutter web, draws inside a shadow root and listens
+  // for pointer events at the window. It records what it sees.
+  writeFileSync(
+    join(OUT, 'flutter.tapframe'),
+    pack({
+      manifest: { ...baseManifest({}), framework: 'flutter' },
+      files: new Map([['app/index.html', strToU8(flutterHtml)]]),
+    }).data,
+  );
 
   writeFileSync(
     join(OUT, 'live.tapframe'),

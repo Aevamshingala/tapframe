@@ -68,8 +68,8 @@ export function installClient(win: Window, boot: ClientBoot | undefined): Tapfra
     void Promise.race([idb.cleanup(), new Promise((r) => setTimeout(r, 1000))]).then(go, go);
   });
 
-  // 7. Touch emulation (Flutter conversion is M2.5).
-  installTouch(win, boot?.manifest.framework !== 'flutter');
+  // 7. Touch emulation.
+  installTouch(win, boot?.manifest.framework === 'flutter' ? 'pointer-touch' : 'drag-scroll');
 
   // 8 + 10. Phone feel and look fonts.
   const style = win.document.createElement('style');

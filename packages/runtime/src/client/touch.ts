@@ -1,5 +1,5 @@
 // client.js responsibility 7: touch emulation on fine pointers. React Native gets drag-to-scroll;
-// Flutter's pointer conversion is M2.5.
+// Flutter gets its mouse pointer events converted to touch ones (Flutter only drag-scrolls on touch).
 
 export const DRAG_THRESHOLD = 6;
 export const MOMENTUM_DECAY = 0.95;
@@ -20,7 +20,7 @@ export function scrollableAncestor(el: Element | null, win: Window): Element | n
     : null;
 }
 
-export function installTouch(win: Window, dragScroll: boolean): void {
+export function installTouch(win: Window, mode: 'drag-scroll' | 'pointer-touch'): void {
   if (!win.matchMedia?.('(pointer: fine)').matches) return;
   const doc = win.document;
 
@@ -54,7 +54,75 @@ export function installTouch(win: Window, dragScroll: boolean): void {
   win.addEventListener('mouseup', () => size(DOT), true);
   doc.documentElement.addEventListener('mouseleave', () => (dot.style.display = 'none'));
 
-  if (dragScroll) installDragScroll(win);
+  if (mode === 'drag-scroll') installDragScroll(win);
+  else installPointerTouch(win);
+}
+
+const POINTER_TYPES = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
+
+/**
+ * Flutter: stop mouse pointer events in the capture phase and re-dispatch them on
+ * `composedPath()[0]` (`target` is retargeted at shadow roots) as touch pointer events, same
+ * coordinates. Only a primary-button press converts: a finger doesn't hover and has no other
+ * buttons, so hover moves and other buttons are dropped.
+ */
+function installPointerTouch(win: Window): void {
+  const Pointer = (win as Window & typeof globalThis).PointerEvent;
+  if (!Pointer) return;
+  // Where the active press last dispatched; undefined while no press is active.
+  let pressed: EventTarget | undefined;
+
+  const send = (type: string, e: PointerEvent, target: EventTarget, up = false) => {
+    // The finger touches the screen from down to the last move; up and cancel lift it.
+    const lifted = type === 'pointerup' || type === 'pointercancel';
+    target.dispatchEvent(
+      new Pointer(type, {
+        bubbles: true,
+        cancelable: type !== 'pointercancel',
+        composed: true,
+        view: win,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        screenX: e.screenX,
+        screenY: e.screenY,
+        ctrlKey: e.ctrlKey,
+        shiftKey: e.shiftKey,
+        altKey: e.altKey,
+        metaKey: e.metaKey,
+        button: up ? 0 : e.button,
+        buttons: lifted ? 0 : 1,
+        pressure: lifted ? 0 : 0.5,
+        width: 1,
+        height: 1,
+        pointerId: 1,
+        pointerType: 'touch',
+        isPrimary: true,
+      }),
+    );
+  };
+
+  const convert = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    e.stopImmediatePropagation();
+    const target = e.composedPath()[0] ?? e.target ?? win;
+    if (e.type === 'pointerdown') {
+      if (e.button !== 0) return;
+      // A press whose release we never saw (e.g. released outside the frame) ends first.
+      if (pressed) send('pointercancel', e, pressed);
+      pressed = target;
+      send('pointerdown', e, target);
+    } else if (!pressed) {
+      return;
+    } else if (e.type === 'pointermove' && !(e.buttons & 1)) {
+      // The primary button was released where we couldn't see it: lift the finger here.
+      send('pointerup', e, target, true);
+      pressed = undefined;
+    } else {
+      send(e.type, e, target);
+      pressed = e.type === 'pointermove' ? target : undefined;
+    }
+  };
+  for (const type of POINTER_TYPES) win.addEventListener(type, convert as EventListener, true);
 }
 
 function installDragScroll(win: Window): void {

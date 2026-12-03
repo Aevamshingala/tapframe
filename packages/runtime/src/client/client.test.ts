@@ -469,14 +469,14 @@ describe('touch emulation', () => {
   it('does nothing on coarse pointers', () => {
     const win = winOf(dom());
     fine(win, false);
-    installTouch(win, true);
+    installTouch(win, 'drag-scroll');
     expect(win.document.documentElement.querySelector('[aria-hidden]')).toBeNull();
   });
 
   it('draws the finger dot and hides the cursor on fine pointers', async () => {
     const win = winOf(dom());
     fine(win, true);
-    installTouch(win, true);
+    installTouch(win, 'drag-scroll');
     if (win.document.readyState === 'loading')
       await new Promise((r) => win.document.addEventListener('DOMContentLoaded', r));
     const dot = win.document.documentElement.querySelector<HTMLElement>(':scope > [aria-hidden]')!;
@@ -500,7 +500,7 @@ describe('touch emulation', () => {
   it('drags to scroll after 6 px and cancels the click that ends the drag', () => {
     const win = winOf(dom());
     fine(win, true);
-    installTouch(win, true);
+    installTouch(win, 'drag-scroll');
     const { el, inner } = list(win);
     const clicked = vi.fn();
     inner.addEventListener('click', clicked);
@@ -521,14 +521,124 @@ describe('touch emulation', () => {
     expect(clicked).toHaveBeenCalledTimes(1);
   });
 
-  it('no drag-to-scroll for Flutter (its pointer conversion is M2.5)', () => {
-    const win = winOf(dom());
-    fine(win, true);
-    installTouch(win, false);
-    const { el, inner } = list(win);
-    mouse(win, inner, 'mousedown', 50, 300);
-    mouse(win, inner, 'mousemove', 50, 200);
-    expect(el.scrollTop).toBe(0);
+  describe('Flutter pointer conversion', () => {
+    const pointer = (
+      win: Window & typeof globalThis,
+      target: EventTarget,
+      type: string,
+      init: PointerEventInit,
+    ) =>
+      target.dispatchEvent(
+        new win.PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          pointerType: 'mouse',
+          pointerId: 7,
+          isPrimary: true,
+          ...init,
+        }),
+      );
+
+    function setup() {
+      const win = winOf(dom());
+      fine(win, true);
+      installTouch(win, 'pointer-touch');
+      // Flutter draws inside a shadow root; its listeners see the event at the window.
+      const host = win.document.createElement('flt-glass-pane');
+      win.document.body.append(host);
+      const inner = host
+        .attachShadow({ mode: 'open' })
+        .appendChild(win.document.createElement('canvas'));
+      const seen: {
+        type: string;
+        pointerType: string;
+        pointerId: number;
+        isPrimary: boolean;
+        target: EventTarget | null;
+        x: number;
+        y: number;
+        buttons: number;
+      }[] = [];
+      for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
+        win.addEventListener(type, (e) => {
+          const p = e as PointerEvent;
+          seen.push({
+            type,
+            pointerType: p.pointerType,
+            pointerId: p.pointerId,
+            isPrimary: p.isPrimary,
+            target: p.composedPath()[0] ?? null,
+            x: p.clientX,
+            y: p.clientY,
+            buttons: p.buttons,
+          });
+        });
+      return { win, inner, seen };
+    }
+
+    it('re-dispatches a primary-button press as touch, on composedPath()[0], same coordinates', () => {
+      const { win, inner, seen } = setup();
+      pointer(win, inner, 'pointerdown', { button: 0, buttons: 1, clientX: 50, clientY: 300 });
+      pointer(win, inner, 'pointermove', { button: -1, buttons: 1, clientX: 50, clientY: 200 });
+      pointer(win, inner, 'pointerup', { button: 0, buttons: 0, clientX: 50, clientY: 200 });
+      expect(seen.map((e) => [e.type, e.x, e.y, e.buttons])).toEqual([
+        ['pointerdown', 50, 300, 1],
+        ['pointermove', 50, 200, 1],
+        ['pointerup', 50, 200, 0],
+      ]);
+      for (const e of seen)
+        expect(e).toMatchObject({
+          pointerType: 'touch',
+          pointerId: 1,
+          isPrimary: true,
+          target: inner,
+        });
+    });
+
+    it('drops hover moves and other buttons: a finger has neither', () => {
+      const { win, inner, seen } = setup();
+      pointer(win, inner, 'pointermove', { button: -1, buttons: 0, clientX: 1, clientY: 1 });
+      pointer(win, inner, 'pointerdown', { button: 2, buttons: 2 });
+      pointer(win, inner, 'pointerup', { button: 2, buttons: 0 });
+      expect(seen).toEqual([]);
+    });
+
+    it('leaves touch and pen pointers alone', () => {
+      const { win, inner, seen } = setup();
+      pointer(win, inner, 'pointerdown', { pointerType: 'pen', button: 0, buttons: 1 });
+      expect(seen.map((e) => e.pointerType)).toEqual(['pen']);
+    });
+
+    it('lifts the finger when the button was released out of sight', () => {
+      const { win, inner, seen } = setup();
+      pointer(win, inner, 'pointerdown', { button: 0, buttons: 1, clientX: 5, clientY: 5 });
+      // Back over the frame with no button pressed: the release happened outside.
+      pointer(win, inner, 'pointermove', { button: -1, buttons: 0, clientX: 9, clientY: 9 });
+      pointer(win, inner, 'pointermove', { button: -1, buttons: 0, clientX: 9, clientY: 9 });
+      expect(seen.map((e) => [e.type, e.buttons])).toEqual([
+        ['pointerdown', 1],
+        ['pointerup', 0],
+      ]);
+      // A second down while one is still active cancels the first.
+      pointer(win, inner, 'pointerdown', { button: 0, buttons: 1 });
+      pointer(win, inner, 'pointerdown', { button: 0, buttons: 1 });
+      expect(seen.slice(2).map((e) => e.type)).toEqual([
+        'pointerdown',
+        'pointercancel',
+        'pointerdown',
+      ]);
+    });
+
+    it('no drag-to-scroll for Flutter', () => {
+      const win = winOf(dom());
+      fine(win, true);
+      installTouch(win, 'pointer-touch');
+      const { el, inner } = list(win);
+      mouse(win, inner, 'mousedown', 50, 300);
+      mouse(win, inner, 'mousemove', 50, 200);
+      expect(el.scrollTop).toBe(0);
+    });
   });
 });
 
