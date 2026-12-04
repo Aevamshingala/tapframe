@@ -1,7 +1,7 @@
 name: e2e
 
-# Spec › GitHub Actions: build expo-basic and run Playwright on 3 browsers. The Flutter fixture
-# build joins in Milestone 2. Runs on Windows because the visual baselines are rendered on Windows
+# Spec › GitHub Actions: build expo-basic and flutter-basic with the CLI and run Playwright on 3
+# browsers. Runs on Windows because the visual baselines are rendered on Windows
 # (`*-chromium-win32.png`), see DECISIONS M1.13.
 on:
   pull_request:
@@ -55,6 +55,17 @@ jobs:
       - run: pnpm --filter tapframe e2e
       # Builds fixtures/expo-basic with the CLI, then runs the spec's E2E scenarios on it.
       - run: pnpm --filter tapframe e2e:expo
+
+      # Flutter 3.50.1: the fixture uses every Flutter shim, and 8 of them need Flutter 3.41 or
+      # newer (DECISIONS M2.6-a). The action caches the SDK and the pub cache. Third-party action,
+      # so pinned to a full commit SHA (SECURITY.md).
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+      # Builds fixtures/flutter-basic with the CLI, then runs the spec's E2E scenarios on it.
+      - run: pnpm --filter tapframe e2e:flutter
 
       - if: failure()
         uses: actions/upload-artifact@v4

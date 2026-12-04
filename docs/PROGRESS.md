@@ -6,6 +6,58 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M2.6: `fixtures/flutter-basic` + Flutter E2E in `e2e.yml` (2026-12-03)
+
+**Status:** ☑ approved 2026-12-04 with M2.6-a…d (M2.6-e decided by the user: Loads is an expected failure in Firefox). Committed on its own. Milestone 2 complete.
+
+**Requirement:** ROADMAP M2.6, spec › Testing › Fixture apps, End-to-end, First-load measurement, GitHub Actions. Acceptance: all applicable E2E scenarios pass in 3 browsers, including drag scroll.
+
+**Plan:** create the fixture (Flutter 3.50.1, exact versions, same screens and buttons as expo-basic) → check how Flutter's semantics DOM can be tested inside the player → Playwright suite mirroring the Expo one (`e2e:flutter`) → Flutter first-load measurement (settles M2.1-g's first-frame detection) → `e2e.yml` → fix what the suite finds.
+
+**Files:**
+
+- `fixtures/flutter-basic/` (new; replaces `.gitkeep`): `pubspec.yaml` (exact versions), `pubspec.lock`, `lib/main.dart`, `web/` (from `flutter create --platforms web`), `tapframe.config.json`, `demo/storage.json`, `demo/network.har` (same as Expo's), `README.md`, `analysis_options.yaml`, `.gitignore`, `.metadata`.
+- `packages/cli/e2e/flutter/` (new): `serve-fixture.mjs`, `helpers.ts`, `flutter.spec.ts` (13 tests), `loads.spec.ts`, `first-load.spec.ts`; `packages/cli/playwright.flutter.config.ts` (new); `packages/cli/package.json` (`e2e:flutter`).
+- `packages/runtime/src/client/routes.ts` (toast once per excluded path within 1 s), `client.test.ts` (+1 test).
+- `.github/workflows/e2e.yml`: `subosito/flutter-action` pinned to commit SHA `1a44944…` (v2.23.0) (3.50.1, cached) + `pnpm --filter tapframe e2e:flutter`.
+- Spec (client.js › 5, Fixture apps, First-load measurement, GitHub Actions), DECISIONS (M2.6-a…e), ROADMAP, SECURITY.
+
+**Changes:**
+
+- **Fixture:** home screen with Haptics, Notify, Camera, Location, Share, Buy, Sign in, Biometric, Sensors (each writes `<Label>: <result>`), a `shared_preferences` counter seeded to 3, a `package:http` fetch answered by the HAR, "Demo: true" from `Tapframe.isDemo` (path dependency on `dart/tapframe_flutter`), links to `/details` and `/settings/delete-account` (path URL strategy), and 60 list rows. Semantics always on; widgets tagged with `Semantics(identifier:)` (M2.6-d). `flutter analyze` clean; `tapframe doctor`: 3 work on web, 10 shimmed, 0 blocking; `tapframe build`: 13.9 MB.
+- **Suite:** the Expo scenarios (Loads, Haptics, Notification, Share, Purchase, Camera, Storage, Network replay, Routing, Excluded route, Timeout, Two demos) plus Drag scroll (Flutter row) and one test for Location / Sign in / Biometric / Sensors. Mobile mode stays M3.1, as for Expo.
+- **Bug found and fixed (M2.6-b):** an excluded Flutter route showed two toasts: Flutter's Navigator 1 history writes the route with `replaceState`, then again with `pushState` after client.js's `history.back()`. Both still go back (needed to land on home); the toast now shows once per path within 1 s.
+- **Measurement findings (M2.6-c):** Playwright tracing added ~1.6 s per load (it records the 13.9 MB download), so timing tests run without tracing; the first-load test does one uncounted warm-up run because it runs first. First frame = Flutter's `flutter-first-frame` event.
+- **Test-only fix:** in Two demos, p0 is scrolled out of view after p1 starts and Playwright doesn't scroll the page for a node inside Flutter's semantics tree, so the test scrolls p0 into view first.
+
+**Tests and results:**
+
+- **Flutter E2E, fresh build through `serve-fixture.mjs` (as CI runs it), Playwright 1.65.1 on Windows, Flutter 3.50.1:** 42 passed, 1 failed, 2 skipped (first-load is Chromium-only). All 13 functional scenarios pass in Chromium, Firefox and WebKit, including Drag scroll (title moves > 100 px, nothing tapped) and Excluded route (one toast). Loads passes in Chromium (3.0 s) and WebKit (4.5 s) and **fails in Firefox** (title not visible within 5 s).
+- **Loads timing, warm browser, no tracing, median of 5 (click → `app.started` / first frame / title):** Chromium 2.1 / 2.8 / 2.9 s; Firefox 6.6 / 7.1 / 7.2 s; WebKit 3.2 / – / 4.0 s (`flutter-first-frame` not observed in Playwright WebKit). Loads repeated 3× per browser: Chromium 3/3, WebKit 3/3, Firefox 1/3.
+- **First load, Chromium (spec measurement):** median `app.started` **2.1 s**, first frame **2.7 s** (≤ 3 s on both in this run; Spike 2 had 2.6 / 4.0 s); breakdown fetch 154 · unzip + hash 882 · cache write 308 · app boot 438 ms. Repeated before the commit (below): the first frame was over 3 s in both later runs.
+- Runtime E2E (client.js change): 54 passed in 3 browsers (WebKit's live-mode cookie test is the known expected failure, SEC-R10). Expo Routing + Excluded route: 6/6 in 3 browsers.
+- Workspace: Prettier clean, `pnpm typecheck` 20/20, `pnpm lint` 11/11, `pnpm test` 20/20 tasks, 994 tests (runtime 216); client.js 4.85 KB gz (15 KB).
+- **After M2.6-e (expected failure):** `loads.spec.ts` with `test.fail` for Firefox, run against the same build: 3 passed (Chromium and WebKit pass, Firefox fails as expected); CLI lint and typecheck clean. The full suite therefore reports 43 passed / 2 skipped.
+- `e2e.yml` isn't run (no GitHub remote, D4): "done locally, CI pending remote".
+- **Before commit (approval checks, 2026-12-04):** `subosito/flutter-action` pinned to `1a449444c387b1966244ae4d4f8c696479add0b2` (v2.23.0; `git ls-remote` shows the `v2` tag on the same commit). The Firefox `test.fail` in Loads moved after the functional checks (title within 60 s, "Demo: true"), so a functional failure in Firefox still fails; probed in Playwright 1.65.1 (failure before the marker → failed; after → expected failure; pass after → "Expected to fail, but passed"). Prettier clean, `pnpm typecheck` 20/20, `pnpm lint` 11/11, `pnpm test` 20/20 tasks, `pnpm build` 10/10.
+- **Flutter E2E repeated, fresh build, Flutter 3.50.1 (`D:lutter-sdks.50.1`; `D:lutter` is 3.38.3 and the CLI refuses it, as designed):** 42 passed, 1 failed, 2 skipped. Loads in Firefox reported as the expected failure. **Firefox Timeout failed once**: the title wasn't visible within `play()`'s 15 s, i.e. a slow load before the timeout part; re-run on the same build Timeout, Storage and Two demos passed 3/3 each in Firefox (9/9). Treated as flaky (slow Firefox load), kept open.
+- **First frame, Chromium, repeated:** median `app.started` / first frame **2.3 / 3.17 s** (full suite) and **2.3 / 3.55 s** (alone); breakdown fetch 122–134 · unzip + hash 883–936 · cache write 315–326 · app boot 440–466 ms, with single runs up to 5.0 s first frame. No product code changed since the 2.7 s run, so this is run-to-run variance on this machine: `app.started` meets 3 s, **the first frame does not reliably meet 3 s** and stays a performance gap (spec › Known limitations) for the size/first-frame optimisation task.
+
+**Security:** see SECURITY change log (M2.6).
+
+**Remaining issues / limitations:**
+
+- **M2.6-e (decided: expected failure in Firefox):** Loads (5 s) fails in Firefox: the 13.9 MB file's load, unzip/hash and Cache Storage write in Firefox take most of the 7 s, before the app starts. This is the size gap (M2.1-h), not something in the fixture.
+- **Flutter first frame in Chromium is 2.7–3.55 s across three runs** (goal 3 s); `app.started` 2.1–2.3 s. Performance gap, goal unchanged.
+- Firefox Timeout failed once in the full suite (slow load over 15 s), passed 3/3 on re-run: flaky, watch in CI.
+- Not tested in real Safari (D9): "WebKit" results are Playwright WebKit on Windows.
+- `e2e.yml` hasn't run on GitHub (no remote, D4); the SHA-pinned `subosito/flutter-action` step is untested in CI.
+- The fixture can't be built with Flutter 3.22 (8 shims need ≥ 3.41); 3.22 compatibility is covered by the M2.4/M2.5 probe builds, not by E2E.
+- Not covered by the fixture: sign_in_with_apple, flutter_secure_storage, path_provider (no matching Expo-fixture button; their Dart tests and the M2.4 probe cover them).
+- CI not run (no remote, D4). Real Safari untested (D9).
+
+---
+
 ## M2.5: `client.js` Flutter touch conversion (2026-12-03)
 
 **Status:** ☑ approved 2026-12-03 with M2.5-a. Committed on its own.

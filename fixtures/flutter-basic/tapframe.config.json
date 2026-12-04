@@ -1,0 +1,11 @@
+{
+  "device": "pixel-8",
+  "look": "android",
+  "shims": {
+    "in_app_purchase": {
+      "options": { "products": [{ "id": "fixture.pro", "title": "Fixture Pro", "price": "$4.99" }] }
+    }
+  },
+  "seed": { "storage": "demo/storage.json", "network": "demo/network.har" },
+  "exclude": ["/settings/delete-account"]
+}

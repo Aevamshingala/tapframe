@@ -8,7 +8,13 @@ import { dbPrefix, dbSession, staleDatabases } from '../lib/idb-names.js';
 import { createBridge, REPLY_TIMEOUT_MS, TIMEOUT_REPLIES } from './bridge.js';
 import { installClient, type ClientBoot } from './install.js';
 import { FONT_ALIASES, fontFaceCss, PHONE_CSS } from './look.js';
-import { appPath, EXCLUDED_TOAST, installRoutes, isExcluded } from './routes.js';
+import {
+  appPath,
+  EXCLUDED_TOAST,
+  EXCLUDED_TOAST_REPEAT_MS,
+  installRoutes,
+  isExcluded,
+} from './routes.js';
 import { cookieJar, installIndexedDB, installWebStorage, memoryStorage } from './storage.js';
 import { DRAG_THRESHOLD, installTouch, scrollableAncestor } from './touch.js';
 
@@ -381,6 +387,25 @@ describe('installRoutes', () => {
     win.history.pushState(null, '', '/app/settings/delete-account');
     expect(back).toHaveBeenCalledTimes(1);
     expect(send.mock.calls).toEqual([['toast.show', { text: EXCLUDED_TOAST }]]);
+  });
+
+  it('one navigation hitting an excluded path twice goes back twice but toasts once', () => {
+    // Flutter's Navigator 1 history: replaceState with the new route, then pushState again.
+    const { win, send } = setup(['/settings/delete-account']);
+    const back = vi.spyOn(win.history, 'back').mockImplementation(() => undefined);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(10_000);
+    win.history.replaceState(null, '', '/app/settings/delete-account');
+    win.history.pushState(null, '', '/app/settings/delete-account');
+    expect(back).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(1);
+    // A later visit to the same route toasts again.
+    now.mockReturnValue(10_000 + EXCLUDED_TOAST_REPEAT_MS);
+    win.history.pushState(null, '', '/app/settings/delete-account');
+    expect(send.mock.calls).toEqual([
+      ['toast.show', { text: EXCLUDED_TOAST }],
+      ['toast.show', { text: EXCLUDED_TOAST }],
+    ]);
+    now.mockRestore();
   });
 
   it('system.navigate pushes the path and fires popstate; unsafe paths are ignored', () => {

@@ -2,6 +2,12 @@
 import { isStartPath } from '../lib/messages.js';
 
 export const EXCLUDED_TOAST = 'Not available in this demo';
+/**
+ * One navigation can hit the same excluded path more than once (Flutter's Navigator 1 history
+ * writes the new route with replaceState, then again with pushState after the first back): each
+ * hit still goes back, but the toast shows once per path within this window (DECISIONS M2.6-b).
+ */
+export const EXCLUDED_TOAST_REPEAT_MS = 1000;
 
 /** The app route for a location: `/app` prefix removed, `__s` (the session id) dropped from the query. */
 export function appPath(loc: { pathname: string; search: string; hash: string }): string {
@@ -28,13 +34,17 @@ type On = (type: string, fn: (payload: unknown) => void) => unknown;
 export function installRoutes(win: Window, exclude: readonly string[], send: Send, on: On): void {
   const { history } = win;
   let last = appPath(win.location);
+  let toasted = { path: '', at: -Infinity };
 
   const changed = () => {
     const path = appPath(win.location);
     if (path === last) return;
     if (isExcluded(path, exclude)) {
       history.back();
-      void send('toast.show', { text: EXCLUDED_TOAST });
+      const now = Date.now();
+      if (path !== toasted.path || now - toasted.at >= EXCLUDED_TOAST_REPEAT_MS)
+        void send('toast.show', { text: EXCLUDED_TOAST });
+      toasted = { path, at: now };
       return;
     }
     last = path;
