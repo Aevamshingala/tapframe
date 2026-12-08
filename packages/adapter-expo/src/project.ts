@@ -1,7 +1,7 @@
 // Reading the developer's project (read only): package.json and installed packages.
+import { existsSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { CoreError } from '@tapframe/core';
 
 export type PackageJson = {
@@ -45,12 +45,20 @@ export function dependencyNames(pkg: PackageJson | null): string[] {
 
 /**
  * Resolves `<pkg>/package.json` the way Node would from the project root (S1-runtime): finds
- * indirect dependencies too. Returns the file path, or null.
+ * indirect dependencies too. Returns the real file path, or null. Only the project's own
+ * node_modules chain counts: NODE_PATH and Node's global folders are skipped, because pnpm's bin
+ * shims point NODE_PATH at tapframe's own store and would hide a missing package.
  */
 export function resolveFromProject(projectDir: string, pkg: string): string | null {
-  try {
-    return createRequire(join(projectDir, 'package.json')).resolve(`${pkg}/package.json`);
-  } catch {
-    return null;
+  for (let dir = resolve(projectDir); ; dir = dirname(dir)) {
+    const file = join(dir, 'node_modules', pkg, 'package.json');
+    if (existsSync(file)) {
+      try {
+        return realpathSync(file);
+      } catch {
+        return null;
+      }
+    }
+    if (dirname(dir) === dir) return null;
   }
 }
