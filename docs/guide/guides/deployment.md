@@ -255,7 +255,7 @@ import '@tapframe/player'; // defines <tap-frame> once
 **From a CDN** (no build step), pinned to an exact version:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@tapframe/player@0.1.0-beta.0/dist/player.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tapframe/player@0.1.0-beta.1/dist/player.js"></script>
 ```
 
 **Self-hosted:** copy `packages/player/dist/player.js` (or

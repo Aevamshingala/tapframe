@@ -1,6 +1,6 @@
 {
   "name": "@tapframe/adapter-flutter",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.1",
   "description": "Flutter adapter for the tapframe CLI (drives the Flutter toolchain for `tapframe build`).",
   "keywords": [
     "tapframe",

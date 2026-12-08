@@ -6,7 +6,7 @@ order: 2
 
 # Project status
 
-_Snapshot: 2026-12-08, version `0.1.0-beta.0`. The live task list is in
+_Snapshot: 2026-12-08, version `0.1.0-beta.1`. The live task list is in
 [`docs/ROADMAP.md`](../ROADMAP.md)._
 
 ## Summary

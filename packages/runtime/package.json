@@ -1,6 +1,6 @@
 {
   "name": "@tapframe/runtime",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.1",
   "private": true,
   "description": "Static runtime site: runtime.html, runtime.js, sw.js and client.js.",
   "license": "MIT",

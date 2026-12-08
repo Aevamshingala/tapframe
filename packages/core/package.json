@@ -1,6 +1,6 @@
 {
   "name": "@tapframe/core",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.1",
   "description": "Pack and unpack .tapframe files: zip, hashing, config loading and the temporary build workspace used by the tapframe CLI.",
   "keywords": [
     "tapframe",

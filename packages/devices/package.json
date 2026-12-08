@@ -1,6 +1,6 @@
 {
   "name": "@tapframe/devices",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.1",
   "description": "Tapframe device presets and generic SVG phone frame drawings.",
   "keywords": [
     "tapframe",

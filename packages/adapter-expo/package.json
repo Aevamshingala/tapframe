@@ -1,6 +1,6 @@
 {
   "name": "@tapframe/adapter-expo",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.1",
   "description": "Expo / React Native adapter for the tapframe CLI (used by `tapframe build`).",
   "keywords": [
     "tapframe",

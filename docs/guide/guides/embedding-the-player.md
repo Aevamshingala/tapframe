@@ -37,7 +37,7 @@ npm install @tapframe/player@beta
 From a CDN, with no build step (pin the exact version):
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@tapframe/player@0.1.0-beta.0/dist/player.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tapframe/player@0.1.0-beta.1/dist/player.js"></script>
 ```
 
 Both builds bundle `@tapframe/devices` (presets and frame drawings). The element is defined once:
