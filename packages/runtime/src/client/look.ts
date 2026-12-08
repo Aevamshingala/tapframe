@@ -38,8 +38,13 @@ export function fontFaceCss(look: PlatformLook): string {
   ).join('');
 }
 
+// Phones draw no scrollbars (only a brief overlay indicator), so desktop scrollbars are hidden:
+// `scrollbar-width` for Firefox and Chromium 121+, `::-webkit-scrollbar` for Safari. Scrolling
+// itself (wheel, drag, keyboard) is unchanged.
 export const PHONE_CSS =
   'html,body{overscroll-behavior:none}' +
+  'html,*{scrollbar-width:none}' +
+  '::-webkit-scrollbar{display:none}' +
   '*{-webkit-tap-highlight-color:transparent}' +
   'html{-webkit-user-select:none;user-select:none}' +
   'input,textarea{-webkit-user-select:text;user-select:text}';

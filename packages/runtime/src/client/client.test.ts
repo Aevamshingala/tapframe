@@ -451,6 +451,9 @@ describe('look fonts and phone feel', () => {
     expect(PHONE_CSS).toContain('overscroll-behavior:none');
     expect(PHONE_CSS).toContain('-webkit-tap-highlight-color:transparent');
     expect(PHONE_CSS).toMatch(/input,textarea\{[^}]*user-select:text/);
+    // No desktop scrollbars inside the phone, in every engine.
+    expect(PHONE_CSS).toContain('html,*{scrollbar-width:none}');
+    expect(PHONE_CSS).toContain('::-webkit-scrollbar{display:none}');
   });
 });
 
