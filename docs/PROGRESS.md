@@ -6,6 +6,36 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M3.7: sample apps for the Phase 1 final acceptance (2026-12-08)
+
+**Status:** ◐ sample apps ready (`79a086d`); final clean-setup acceptance pending.
+
+**Requirement:** ROADMAP M3.7, with D6/D7: the sample apps replace MommyColor and the user's Flutter app.
+
+**Files:** `examples/expo-sample/`, `examples/flutter-sample/`, `examples/acceptance/` (page on :5173, `build.mjs`, `serve.mjs`, Playwright check); `pnpm-workspace.yaml`; spec Phase 1 acceptance wording. DECISIONS M3.7-a…d.
+
+**Tests and results:** acceptance Playwright 30/30 when built by the agent.
+
+**Remaining limitations:** final run on a clean setup following only the quick start still to do.
+
+---
+
+## M3.3: Expo adapter monorepo support (2026-12-08)
+
+**Status:** ☑ done in speed mode (user, 2026-12-07). Built by a subagent in a worktree, cherry-picked (`58e0875`), verified after merge; one bug fixed (`958428f`).
+
+**Requirement:** ROADMAP M3.3; spec › Expo adapter › Monorepos. Acceptance: a fixture inside a workspace builds and plays. **Met** (npm workspace, 3 browsers).
+
+**Files:** `packages/adapter-expo/src/{monorepo.ts, monorepo.test.ts, build.ts, index.ts, project.ts, toolchain.ts}`; `fixtures/expo-monorepo/`; `packages/cli/{playwright.expo-monorepo.config.ts, e2e/expo-monorepo/}`; `.github/workflows/e2e.yml`. Spec (scan, build step 2, Monorepos, Known risks, Fixture apps), DECISIONS M3.3-a…e, SECURITY.
+
+**Changes:** workspace detection and member expansion; Node-style lookup to the workspace root; Metro `watchFolders`/`nodeModulesPaths`; `@expo/metro-runtime` via expo under pnpm. Post-merge fix: `resolveFromProject` no longer uses `createRequire` (it honoured `NODE_PATH`, which pnpm shims set to tapframe's store).
+
+**Tests and results:** adapter-expo unit 68/68 (was 67/68 before the fix); root build 11/11, typecheck 24/24, lint 13/13, format clean; `e2e:expo-monorepo` **12 passed** (4 tests × 3 browsers).
+
+**Remaining limitations:** pnpm/yarn/bun workspaces unit-tested only; CI never run (D4).
+
+---
+
 ## M3.4: `@tapframe/react` + `fixtures/next-basic` (C18) (2026-12-08)
 
 **Status:** ☑ done in speed mode (user, 2026-12-07). Built by a subagent in a worktree, reviewed and cherry-picked.

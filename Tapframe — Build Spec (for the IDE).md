@@ -435,6 +435,8 @@ Run `npx expo config --json --type public` in the project and read `name`, `vers
 
 For every entry in `dependencies`:
 
+Packages are looked up like Node does: `node_modules/<pkg>` in the app folder, then each parent folder up to the workspace root when the app is in a monorepo (see Monorepos), following pnpm/npm links (junctions on Windows). `NODE_PATH` and Node's global folders are never used. A package that isn't installed gets a note naming the folder to install from (the workspace root and its package manager in a monorepo).
+
 1. In the shim registry (`src/registry.ts`, maps package name → shim id) → `shimmed`; with `shims: { "<pkg>": { "mode": "noop" } }` in the config, `shimmed` with the generic no-op shim instead (for a registry package whose shim isn't built yet).
 2. In the web allowlist (`src/web-allowlist.json`, e.g. `react-native-svg`, `react-native-reanimated`, `react-native-gesture-handler`, `react-native-safe-area-context`, `expo-router`, `expo-font`, `expo-linear-gradient`, `expo-image`, `expo-constants`, `expo-status-bar`, `react-native-worklets`, `expo-splash-screen`, `expo-symbols`, `expo-glass-effect`, `@react-navigation/*`) → `web`. The last four have native folders and no `.web` files but run on web through their JS (checked with the SDK 58 default template).
 3. Package has `*.web.js`/`*.web.ts` files, or `expo-module.config.json` lists `web` in `platforms` → `web`.
@@ -450,6 +452,7 @@ For every entry in `dependencies`:
 2. **Metro override.** Rename an existing `metro.config.*` (`.js`, `.cjs`, `.mjs`, `.ts`, `.cts`, `.mts`) to `metro.config.user.*` (or start from `getDefaultConfig(projectRoot)` from the project's `expo/metro-config`). Write a new `metro.config.js` (`metro.config.cjs` in a `"type": "module"` package, since it's CommonJS) exporting an async function, so a user config that is itself a function receives Metro's defaults. It:
    - sets `resolver.resolveRequest` so that when `platform === 'web'` and the module name (or its package name: the prefix before `/`, or before the second `/` for scoped packages) is in the shim map, it resolves to the absolute path of the prebuilt shim file inside the CLI's `assets/rn-shims/<shim>.js`. Requests made from inside the shims folder resolve as if from the project root, so shims share the app's single React (R2). All other requests go to the previous resolver or `context.resolveRequest`.
    - adds the shims folder to `watchFolders`.
+   - in a monorepo, also adds every `node_modules` folder from the app up to the workspace root and the other workspace members to `watchFolders`, and those `node_modules` folders to `resolver.nodeModulesPaths` (Expo does this for the real app, but the temp workspace isn't a workspace member).
    - keeps everything else from the user's config.
 3. **Shim map.** Generated JSON written to `.tapframe/shim-map.json`: `{ "expo-haptics": "/abs/path/haptics.js", ... }`, built from `scan()` results plus config. A shim id with no prebuilt file stops the build (exit 3), naming the package and the `mode: "noop"` fix.
 4. **Environment.** `EXPO_PUBLIC_TAPFRAME=1`, `CI=1`, `NODE_ENV=production`.
@@ -464,11 +467,19 @@ For every entry in `dependencies`:
 
 Exception: `noop.js` is CommonJS. Metro compiles an ES module to CommonJS with a fixed set of named exports, and an app's `import { X } from 'pkg'` reads `X` off that exports object, so an ESM Proxy module only answers `default` (checked M1.9: every named import came back `undefined`). Assigning the Proxy to `module.exports` lets it answer any name. Metro wraps every module in a CommonJS function and ignores `package.json` `"type"`, so the file stays `noop.js`.
 
+### Monorepos
+
+`monorepo.ts` finds the workspace that lists the app, searching upwards from the project folder: `pnpm-workspace.yaml` `packages`, or `package.json` `workspaces` (array or `{ packages }`, for npm, yarn and bun). The package manager comes from the lockfile at the root. Member globs support `*`, `?`, `**` and `!` negations, matched without new dependencies; `node_modules` and dot folders are skipped. An app that no workspace lists is a standalone project.
+
+- **scan** looks packages up from the app up to the workspace root (see scan).
+- **build** adds the workspace's `node_modules` folders and members to the Metro config (see build step 2).
+- **checkToolchain:** `@expo/metro-runtime` is an indirect dependency of `expo`; with pnpm's isolated layout it may resolve only from the installed `expo` package, which is where Metro finds it, so that counts as installed.
+
 ### Known risks (verify in Spike 1)
 
 - Metro and symlinked `node_modules` in the temp workspace.
 - Projects using `expo-router` with `web.output: "static"`: we force `single`; confirm routes still work through the service worker's index fallback.
-- Monorepo projects (hoisted `node_modules`): support in Milestone 3, not 1.
+- Monorepo projects (hoisted `node_modules`): supported since M3.3 (see Monorepos); covered by an npm workspace fixture only. pnpm and yarn are covered by unit tests, not E2E.
 
 ## Flutter adapter
 
@@ -1076,6 +1087,8 @@ Every package has unit tests, and two fixture apps are built and played end to e
 
 **`fixtures/flutter-basic`**: the same screens and buttons using the Flutter plugins from the Shims section, plus a long `ListView` for the drag-to-scroll test. A standalone Flutter project (exact versions, the plugin releases the shims vendor, committed `pubspec.lock`) built with **Flutter 3.50.1**, since 8 of the 13 shims need 3.41 or newer (DECISIONS M2.6-a). Buttons: Haptics (`vibration`), Notify (`flutter_local_notifications`), Camera (`image_picker`), Location (`geolocator`), Share (`share_plus`; "Share: closed" when dismissed), Buy (`in_app_purchase`), Sign in (`google_sign_in`), Biometric (`local_auth`) and Sensors (`sensors_plus`); no Save image, as no Flutter plugin maps to `media-library` in v1. The counter uses `shared_preferences`, the fetch `package:http`, routes `/details` and `/settings/delete-account` (path URL strategy), and a "Demo: true" line shows `Tapframe.isDemo`. The fixture keeps Flutter's semantics tree on (`ensureSemantics()`) and tags widgets with `Semantics(identifier:)`, so the tests find them by the `flt-semantics-identifier` attribute (DECISIONS M2.6-d).
 
+**`fixtures/expo-monorepo`** (an npm workspace with a committed `package-lock.json`; hoisted dependencies): the Expo app `apps/demo` imports the workspace package `packages/greeting`. Its E2E (`e2e:expo-monorepo`) builds the app and plays it in Playwright (DECISIONS M3.3-e).
+
 **`fixtures/next-basic`** (Next.js App Router, exact versions; a pnpm workspace package, unlike the other fixtures, so it uses the local `@tapframe/react` and `@tapframe/player` builds; DECISIONS M3.4-e): `/` renders `<Tapframe>` from a client component with every callback and lists each event on the page, with "Hide demo" (unmount) and "Stop demo" (`ref.current.stop()`); `/plain` renders `<Tapframe>` straight from a server component. `scripts/make-demo.mjs` packs `public/demo.tapframe` with `@tapframe/core`. Its E2E (`pnpm --filter tapframe-fixture-next-basic e2e`) runs against `next dev` (:4290) and `next build` + `next start` (:4292), with the runtime from `tapframe serve-runtime` (:4291).
 
 ### Unit tests (Vitest)
@@ -1235,7 +1248,7 @@ Acceptance: `fixtures/flutter-basic` passes E2E in 3 browsers, including drag sc
 - [ ] Remaining RN shims: react-native-purchases, expo-apple-authentication, expo-sensors (and the fixture's Sensors button)
 - [ ] README for every package and a local quick-start guide (link the CLI, build, preview, embed on a local page)
 
-Acceptance (end of Phase 1): on a clean machine, following only the local quick start, someone can build MommyColor and one Flutter app, and see both playing inside phone frames on a plain local HTML page, using `tapframe serve-runtime` as the runtime origin, with every shim behaving as specified.
+Acceptance (end of Phase 1): on a clean machine, following only the local quick start, someone can build an Expo app and a Flutter app (`examples/expo-sample` and `examples/flutter-sample`, replacing MommyColor and the D7 app: DECISIONS M3.7-a), and see both playing inside phone frames on a plain local HTML page, using `tapframe serve-runtime` as the runtime origin, with every shim behaving as specified.
 
 ## Phase 2: Business (don't start until Phase 1 is accepted)
 
