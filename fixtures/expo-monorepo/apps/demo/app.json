@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Tapframe Monorepo Fixture",
+    "slug": "tapframe-monorepo-fixture",
+    "version": "1.0.0",
+    "scheme": "tapframemonorepo",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "dev.tapframe.monorepo"
+    },
+    "ios": {
+      "bundleIdentifier": "dev.tapframe.monorepo"
+    },
+    "plugins": ["expo-router"]
+  }
+}

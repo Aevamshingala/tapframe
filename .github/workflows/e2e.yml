@@ -27,17 +27,20 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
 
-      # The fixture is a standalone npm project (DECISIONS M1.12-a): cache npm's download cache,
-      # keyed on its lockfile, then install exactly what the lockfile says.
+      # The fixtures are standalone npm projects (DECISIONS M1.12-a): cache npm's download cache,
+      # keyed on their lockfiles, then install exactly what the lockfiles say.
       - id: npm-cache
         shell: bash
         run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: ${{ steps.npm-cache.outputs.dir }}
-          key: npm-${{ runner.os }}-${{ hashFiles('fixtures/expo-basic/package-lock.json') }}
+          key: npm-${{ runner.os }}-${{ hashFiles('fixtures/expo-basic/package-lock.json', 'fixtures/expo-monorepo/package-lock.json') }}
       - run: npm ci --no-audit --no-fund
         working-directory: fixtures/expo-basic
+      # An npm workspace: one install at its root hoists the app's dependencies there (M3.3).
+      - run: npm ci --no-audit --no-fund
+        working-directory: fixtures/expo-monorepo
 
       # Playwright browsers, keyed on the installed Playwright version.
       - id: playwright
@@ -58,6 +61,8 @@ jobs:
       - run: pnpm --filter tapframe-fixture-next-basic e2e
       # Builds fixtures/expo-basic with the CLI, then runs the spec's E2E scenarios on it.
       - run: pnpm --filter tapframe e2e:expo
+      # Builds fixtures/expo-monorepo/apps/demo (hoisted node_modules) and plays it (M3.3).
+      - run: pnpm --filter tapframe e2e:expo-monorepo
 
       # Flutter 3.50.1: the fixture uses every Flutter shim, and 8 of them need Flutter 3.41 or
       # newer (DECISIONS M2.6-a). The action caches the SDK and the pub cache. Third-party action,

@@ -3,6 +3,7 @@ import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ModuleReport } from '@tapframe/core';
 import type { Config } from '@tapframe/schema';
+import { findInstalledPackage, findWorkspace, type Workspace } from './monorepo.js';
 import { dependencyNames, readPackageJson } from './project.js';
 import { NOOP_SHIM, REGISTRY } from './registry.js';
 import WEB_ALLOWLIST from './web-allowlist.json' with { type: 'json' };
@@ -22,8 +23,9 @@ export function isAllowlisted(name: string, allowlist: readonly string[] = WEB_A
 
 export async function scan(projectDir: string, config?: Config): Promise<ModuleReport[]> {
   const names = dependencyNames(await readPackageJson(projectDir));
+  const workspace = names.length > 0 ? await findWorkspace(projectDir) : null;
   const reports: ModuleReport[] = [];
-  for (const name of names) reports.push(await scanOne(projectDir, name, config));
+  for (const name of names) reports.push(await scanOne(projectDir, name, workspace, config));
   return reports;
 }
 
@@ -41,7 +43,19 @@ export const FRAMEWORK_PACKAGES: ReadonlySet<string> = new Set([
   '@expo/metro-runtime',
 ]);
 
-async function scanOne(projectDir: string, name: string, config?: Config): Promise<ModuleReport> {
+/** The note for a dependency that isn't installed; inside a workspace, install at its root. */
+export function notInstalledNote(workspace: Workspace | null): string {
+  return workspace
+    ? `Not installed in node_modules. Run ${workspace.manager} install in the workspace root (${workspace.root}), then run tapframe doctor again.`
+    : 'Not installed in node_modules. Run npm install (or your package manager) in the project, then run tapframe doctor again.';
+}
+
+async function scanOne(
+  projectDir: string,
+  name: string,
+  workspace: Workspace | null,
+  config?: Config,
+): Promise<ModuleReport> {
   if (FRAMEWORK_PACKAGES.has(name)) return { name, status: 'ignored', note: 'framework package' };
   // 1. Shim registry; `mode: "noop"` in the config swaps in the generic no-op shim instead
   // (e.g. for a registry package whose shim isn't built yet, M1.10-c).
@@ -54,15 +68,9 @@ async function scanOne(projectDir: string, name: string, config?: Config): Promi
   // 2. Web allowlist.
   if (isAllowlisted(name)) return { name, status: 'web' };
 
-  // Monorepo hoisting is Milestone 3: the package is looked up in the project's own node_modules.
-  const dir = join(projectDir, 'node_modules', ...name.split('/'));
-  if (!(await isDir(dir))) {
-    return {
-      name,
-      status: 'blocking',
-      note: 'Not installed in node_modules. Run npm install (or your package manager) in the project, then run tapframe doctor again.',
-    };
-  }
+  // Looked up like Node does, up to the workspace root (hoisted packages, pnpm links; M3.3).
+  const dir = await findInstalledPackage(projectDir, name, workspace);
+  if (!dir) return { name, status: 'blocking', note: notInstalledNote(workspace) };
   const moduleConfig = await readExpoModuleConfig(dir);
   // 3. Web files, or an Expo module that lists web.
   if (moduleConfig?.web === true)

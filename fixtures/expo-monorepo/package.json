@@ -1,0 +1,10 @@
+{
+  "name": "tapframe-fixture-expo-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "npm workspace fixture for Tapframe: an Expo app in apps/demo whose dependencies are hoisted to this folder's node_modules.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "@tapframe-fixture/greeting",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A workspace package the fixture app imports; npm links it into the root node_modules.",
+  "main": "index.js"
+}

@@ -1,6 +1,7 @@
 // Spec › Expo / React Native adapter › checkToolchain (S1-node, S1-runtime). Read only: it never
 // installs anything into the project.
 import { readFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { satisfies, validRange } from 'semver';
 import { resolveFromProject } from './project.js';
 import { runProcess, type Runner } from './run.js';
@@ -8,6 +9,11 @@ import { runProcess, type Runner } from './run.js';
 export const DEFAULT_NODE_RANGE = '>=20';
 export const WEB_PACKAGES = ['react-dom', 'react-native-web', '@expo/metro-runtime'] as const;
 export const WEB_PACKAGES_FIX = `Run: npx expo install ${WEB_PACKAGES.join(' ')}`;
+/**
+ * Indirect dependencies of `expo` (S1-runtime): with pnpm's isolated layout they resolve only from
+ * the installed expo package, not from the project, and that's where Metro finds them (M3.3).
+ */
+export const FROM_EXPO_PACKAGES: ReadonlySet<string> = new Set(['@expo/metro-runtime']);
 
 export type ToolchainResult = { ok: boolean; message?: string };
 
@@ -53,7 +59,12 @@ export async function checkToolchain(
     };
   }
 
-  const missing = WEB_PACKAGES.filter((p) => resolveFromProject(projectDir, p) === null);
+  const expoPkg = resolveFromProject(projectDir, 'expo');
+  const missing = WEB_PACKAGES.filter(
+    (p) =>
+      resolveFromProject(projectDir, p) === null &&
+      !(FROM_EXPO_PACKAGES.has(p) && expoPkg && resolveFromProject(dirname(expoPkg), p)),
+  );
   if (missing.length > 0) {
     return {
       ok: false,

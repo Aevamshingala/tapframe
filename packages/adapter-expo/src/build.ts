@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { CoreError, type BuildContext, type BuildOutput } from '@tapframe/core';
 import { execa } from 'execa';
 import { readExpoConfig } from './app-info.js';
+import { findWorkspace, monorepoPaths } from './monorepo.js';
 import { lastLines, runProcess, type Runner, type RunResult } from './run.js';
 import { scan } from './scan.js';
 import {
@@ -155,7 +156,13 @@ export async function build(ctx: BuildContext, deps: BuildDeps): Promise<BuildOu
   const { workDir, log } = ctx;
   const configFile = await writeConfigOverride(workDir);
   log.debug(`Set experiments.baseUrl and web.output in ${configFile}`);
-  const metroFile = await writeMetroOverride(workDir, deps.shimsDir);
+  const workspace = await findWorkspace(ctx.projectDir);
+  const monorepo = await monorepoPaths(ctx.projectDir, workDir, workspace);
+  if (workspace && monorepo) {
+    log.debug(`Workspace root (${workspace.manager}): ${workspace.root}`);
+    log.debug(`Metro also watches: ${monorepo.watchFolders.join(', ') || 'nothing'}`);
+  }
+  const metroFile = await writeMetroOverride(workDir, deps.shimsDir, monorepo);
   log.debug(`Wrote ${metroFile}`);
 
   const shimMap = await buildShimMap(await scan(ctx.projectDir, ctx.config), deps.shimsDir);

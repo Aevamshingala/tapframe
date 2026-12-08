@@ -1,5 +1,5 @@
 // @tapframe/adapter-expo (spec › Expo / React Native adapter): detect, checkToolchain, readAppInfo,
-// scan (M1.8) and build (M1.10).
+// scan (M1.8), build (M1.10) and monorepo support (M3.3).
 import type { Adapter } from '@tapframe/core';
 import { readAppInfo } from './app-info.js';
 import { build, type BuildDeps } from './build.js';
@@ -35,12 +35,33 @@ export {
 } from './wrappers.js';
 export { assertExpoInstalled, BARE_RN_WITHOUT_EXPO, detectProject } from './detect.js';
 export { DEV_SERVER_ENV, devServerCommand } from './dev-server.js';
+export {
+  findInstalledPackage,
+  findWorkspace,
+  matchesWorkspace,
+  MEMBER_SEARCH,
+  monorepoPaths,
+  packageJsonPatterns,
+  pnpmWorkspacePatterns,
+  resolutionDirs,
+  workspaceMembers,
+  type MonorepoPaths,
+  type PackageManager,
+  type Workspace,
+} from './monorepo.js';
 export { NOOP_SHIM, REGISTRY } from './registry.js';
-export { FRAMEWORK_PACKAGES, isAllowlisted, scan, WEB_FILE_SEARCH } from './scan.js';
+export {
+  FRAMEWORK_PACKAGES,
+  isAllowlisted,
+  notInstalledNote,
+  scan,
+  WEB_FILE_SEARCH,
+} from './scan.js';
 export {
   checkToolchain,
   DEFAULT_NODE_RANGE,
   expoNodeRange,
+  FROM_EXPO_PACKAGES,
   WEB_PACKAGES,
   WEB_PACKAGES_FIX,
   type ToolchainDeps,

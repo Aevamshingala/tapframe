@@ -1,0 +1,5 @@
+{
+  "device": "pixel-8",
+  "look": "android",
+  "seed": { "storage": "demo/storage.json" }
+}
