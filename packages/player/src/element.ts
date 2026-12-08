@@ -9,6 +9,7 @@ import {
   parseAutoplay,
   parseColor,
   parseControls,
+  parseLook,
   parseNav,
   parseRuntimeOrigin,
   parseScale,
@@ -118,6 +119,7 @@ export class TapframeElement extends HTMLElement {
     'poster',
     'autoplay',
     'nav',
+    'look',
   ];
 
   /** Resolves after the first `runtime.loaded`. */
@@ -234,8 +236,14 @@ export class TapframeElement extends HTMLElement {
     if (!this.#connected || old === value) return;
     if (name === 'src') {
       this.stop();
-      this.#buffer = this.#bufferUrl = undefined;
-    } else if (name === 'device' || name === 'color' || name === 'scale' || name === 'nav')
+      this.#buffer = this.#bufferUrl = this.#manifest = undefined;
+    } else if (
+      name === 'device' ||
+      name === 'color' ||
+      name === 'scale' ||
+      name === 'nav' ||
+      name === 'look'
+    )
       this.#relayout();
     else if (name === 'controls') this.#renderControls();
     else if (name === 'poster') this.#renderPoster();
@@ -262,12 +270,14 @@ export class TapframeElement extends HTMLElement {
         throw new PlayerError('fetch-failed', 'The src attribute is missing or invalid.');
       if (!this.#buffer || this.#bufferUrl !== src.url) {
         const buffer = await fetchFile(src.url, (loaded, total) => this.#progress(loaded, total));
-        // Read before the iframe exists: it decides allow="camera" (M1.5-b).
-        const camera = webcamEnabled(await readManifest(buffer));
+        // Read before the iframe exists: it decides allow="camera" (M1.5-b), and the file's
+        // device and look are known for the first runtime.load (replaced by runtime.loaded's).
+        const manifest = await readManifest(buffer);
         if (token !== this.#token) return;
         this.#buffer = buffer;
         this.#bufferUrl = src.url;
-        this.#camera = camera;
+        this.#camera = webcamEnabled(manifest);
+        this.#manifest = manifest ? manifestInfo(manifest) : undefined;
       }
       this.#createIframe();
       await this.#waitFor('runtime.ready', READY_TIMEOUT_MS);
@@ -398,7 +408,6 @@ export class TapframeElement extends HTMLElement {
   /** Posts `runtime.load` with a new session and a copy of the file, then waits for `runtime.loaded`. */
   async #load(token: number): Promise<void> {
     const device = this.#deviceKey();
-    const preset = devices[device === 'none' ? this.#fallbackDevice() : device]!;
     const file = this.#buffer!.slice(0);
     const startPath = this.getAttribute('start-path');
     const loadedP = this.#waitFor('runtime.loaded', LOADED_TIMEOUT_MS);
@@ -408,7 +417,7 @@ export class TapframeElement extends HTMLElement {
         file,
         sessionId: newSessionId(),
         device: device === 'none' ? this.#fallbackDevice() : device,
-        platformLook: preset.look,
+        platformLook: this.#look(),
         ...(isAppPath(startPath) ? { startPath } : {}),
       },
       [file],
@@ -692,7 +701,17 @@ export class TapframeElement extends HTMLElement {
     return isDeviceKey(this.#manifest?.device) ? this.#manifest.device : DEFAULT_DEVICE;
   }
 
+  /**
+   * The `look` attribute wins. Otherwise a phone chosen on the page (the `device` attribute,
+   * `setDevice()` or the device menu) brings its own look, so one build plays as any phone.
+   * Otherwise the file's look, as built.
+   */
   #look(): 'android' | 'ios' {
+    const look = parseLook(this.getAttribute('look'));
+    if (look) return look;
+    const attr = this.getAttribute('device')?.trim();
+    const chosen = this.#deviceOverride ?? (isDeviceKey(attr) ? attr : undefined);
+    if (chosen && chosen !== 'none') return devices[chosen]!.look;
     return this.#manifest?.look ?? devices[this.#fallbackDeviceFor()]!.look;
   }
 

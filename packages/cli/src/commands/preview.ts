@@ -34,6 +34,10 @@ export type PreviewOptions = {
   file?: string;
   port?: number;
   open?: boolean;
+  /** Phone shown in the playground (`?device=`): the player's `device` attribute, no rebuild. */
+  device?: string;
+  /** Platform look in the playground (`?look=`); by default the device's own. */
+  look?: 'android' | 'ios';
 };
 
 export type Preview = {
@@ -196,7 +200,11 @@ export async function runPreview(
   deps: ServeDeps = {},
 ): Promise<ExitCode> {
   const preview = await startPreview(opts, log, deps);
-  const url = `${preview.playground.url}/`;
+  const query = new URLSearchParams({
+    ...(opts.device !== undefined ? { device: opts.device } : {}),
+    ...(opts.look !== undefined ? { look: opts.look } : {}),
+  }).toString();
+  const url = `${preview.playground.url}/${query ? `?${query}` : ''}`;
   log.success(`Playground: ${url}  (demo: ${preview.file})`);
   log.info(`Runtime origin: ${preview.runtime.url}`);
   log.info('Press Ctrl+C to stop.');

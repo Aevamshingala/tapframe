@@ -69,6 +69,11 @@ Schema: `Config` in `packages/schema/src/config.ts` (zod 4). Loader: `loadConfig
 | `poster`             | string (project-relative image)                     | —                                                                                                            | `.webp`, `.png`, `.jpg` or `.jpeg`, packed as `poster.<ext>`. Absent → the player shows its generic phone screen                                                                                                             |
 | `flutter.wasm`       | boolean                                             | `false`                                                                                                      | Flutter only: build with `--wasm` (untested in Phase 1)                                                                                                                                                                      |
 
+> `device` and `look` are only the **defaults** saved in the file. You don't need one build per phone:
+> the page can show any phone with the player's `device` attribute (the look follows it), and
+> `tapframe preview --device iphone-16` previews one. See
+> [Embedding the player › Attributes](embedding-the-player.md#attributes).
+
 ### `shims.<package>`
 
 | Key       | Meaning                                                                                                                                                                                                                                           |

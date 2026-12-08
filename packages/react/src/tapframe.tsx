@@ -17,6 +17,8 @@ export type TapframeProps = {
   scale?: 'fit' | number;
   theme?: 'light' | 'dark' | 'auto';
   nav?: 'gesture' | 'three-button';
+  /** Forces the platform look; by default it follows `device` (or the file's look). */
+  look?: 'android' | 'ios';
   startPath?: string;
   /** Where the runtime is served from; in Phase 1 your local runtime (`tapframe serve-runtime`). */
   runtimeOrigin?: string;
@@ -41,6 +43,7 @@ export const ATTRIBUTES = {
   scale: 'scale',
   theme: 'theme',
   nav: 'nav',
+  look: 'look',
   startPath: 'start-path',
   runtimeOrigin: 'runtime-origin',
   apiOrigin: 'api-origin',

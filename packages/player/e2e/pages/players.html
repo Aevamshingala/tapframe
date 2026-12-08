@@ -20,7 +20,7 @@
   </head>
   <body>
     <script>
-      // ?src=&runtime=&controls=&device=&autoplay=&start-path=&nav=&sessionMs=&count=2 — every player event is logged.
+      // ?src=&runtime=&controls=&device=&look=&autoplay=&start-path=&nav=&sessionMs=&count=2 — every player event is logged.
       const q = new URLSearchParams(location.search);
       window.__events = [];
       const count = Number(q.get('count') || 1);
@@ -37,6 +37,7 @@
           'color',
           'scale',
           'nav',
+          'look',
         ])
           if (q.has(name)) p.setAttribute(name, q.get(name));
         if (q.has('sessionMs')) p.__testSessionMs = Number(q.get('sessionMs'));

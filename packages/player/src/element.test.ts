@@ -466,6 +466,49 @@ describe('allow="camera" (M1.5-b)', () => {
   });
 });
 
+describe('device and look: one build plays as any phone', () => {
+  const file = (manifest: unknown) =>
+    zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)) }, { level: 0 });
+  const iosBuild = file({ device: { preset: 'iphone-16' }, platformLook: 'ios' });
+  const serve = (bytes: Uint8Array) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(bytes as BodyInit)),
+    );
+  const loadPayload = (post: ReturnType<typeof vi.fn>) =>
+    post.mock.calls.map((c) => c[0] as Envelope).find((e) => e.type === 'runtime.load')
+      ?.payload as { device: string; platformLook: string };
+  const screen = (p: Player) => $(p, '.screen').classList;
+
+  it("the file's own device and look reach the first runtime.load", async () => {
+    serve(iosBuild);
+    const { post } = await run(mount());
+    expect(loadPayload(post)).toMatchObject({ device: 'iphone-16', platformLook: 'ios' });
+  });
+
+  it('a device chosen on the page brings its own look', async () => {
+    serve(iosBuild);
+    const p = mount({ device: 'pixel-8' });
+    const { post } = await run(p);
+    expect(loadPayload(post)).toMatchObject({ device: 'pixel-8', platformLook: 'android' });
+    expect(screen(p).contains('android')).toBe(true);
+    p.setDevice('iphone-se');
+    expect(screen(p).contains('ios')).toBe(true);
+  });
+
+  it('the look attribute wins; device="none" keeps the file’s look', async () => {
+    serve(iosBuild);
+    const p = mount({ device: 'pixel-8', look: 'ios' });
+    const { post } = await run(p);
+    expect(loadPayload(post).platformLook).toBe('ios');
+    p.removeAttribute('look');
+    expect(screen(p).contains('android')).toBe(true);
+    document.body.replaceChildren();
+    const q = mount({ device: 'none' });
+    expect(loadPayload((await run(q)).post).platformLook).toBe('ios');
+  });
+});
+
 describe('new-tab fallback (SEC-R11)', () => {
   type Popup = { postMessage: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn> };
 

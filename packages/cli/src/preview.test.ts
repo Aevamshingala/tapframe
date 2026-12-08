@@ -272,6 +272,25 @@ describe('tapframe preview / serve-runtime commands', () => {
     expect(openUrl).toHaveBeenCalledWith(`http://localhost:${port2}/`);
   });
 
+  it('--device and --look pick the phone in the playground URL, without a rebuild', async () => {
+    await demoFile();
+    const port = await freePort();
+    const openUrl = vi.fn();
+    const s = streams();
+    const args = ['preview', '--file', 'demo.tapframe', '--port', String(port)];
+    expect(
+      await run([...args, '--device', 'iphone-16', '--look', 'ios'], s.io, {
+        serve: deps({ openUrl }),
+      }),
+    ).toBe(0);
+    expect(openUrl).toHaveBeenCalledWith(`http://localhost:${port}/?device=iphone-16&look=ios`);
+    expect(s.out()).toContain(`Playground: http://localhost:${port}/?device=iphone-16&look=ios`);
+
+    const bad = streams();
+    expect(await run([...args, '--device', 'nokia-3310'], bad.io, { serve: deps() })).toBe(2);
+    expect(bad.err()).toContain("--device: 'nokia-3310' isn't a device preset.");
+  });
+
   it('exit 2: missing or invalid --file, bad --port, a taken port', async () => {
     const s = streams();
     expect(

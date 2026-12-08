@@ -182,11 +182,20 @@ folder.
 
 Builds the project (or takes `--file`), then starts two local servers and opens the browser.
 
-| Flag            | Meaning                                                                                                                  |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `--file <path>` | Serve this `.tapframe` file instead of building. It is checked like the runtime checks it (exit 2 if missing or invalid) |
-| `--port <port>` | Playground port (default **4280**). The runtime always uses the **next** port                                            |
-| `--no-open`     | Don't open the browser                                                                                                   |
+| Flag             | Meaning                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `--file <path>`  | Serve this `.tapframe` file instead of building. It is checked like the runtime checks it (exit 2 if missing or invalid) |
+| `--port <port>`  | Playground port (default **4280**). The runtime always uses the **next** port                                            |
+| `--no-open`      | Don't open the browser                                                                                                   |
+| `--device <key>` | Phone to show: `pixel-8`, `galaxy-s24`, `iphone-16`, `iphone-se`. **No rebuild**: it's passed to the player              |
+| `--look <look>`  | `android` or `ios`; by default the device's own look                                                                     |
+
+```sh
+npx tapframe preview --file dist/<file>.tapframe --device iphone-16
+```
+
+The playground also shows every control under the phone, including **Change device**, so you can
+switch phones while the demo runs.
 
 | Server         | URL                      | Serves                                                                                                               |
 | -------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------- |

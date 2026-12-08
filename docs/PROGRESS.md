@@ -6,6 +6,18 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## Hidden scrollbars; one build plays as any phone (2026-12-08)
+
+**Status:** ☑ done (user requests while previewing their own app).
+
+**Changes:** client.js hides desktop scrollbars inside the demo. The player's look follows the chosen device; new `look` attribute and React prop; the file's manifest is read before the first `runtime.load`; `tapframe preview --device/--look`; the playground shows all controls. Spec (client script › phone feel, player attributes, CLI preview) and guide pages updated.
+
+**Tests and results:** runtime unit 216/216, player unit 91/91 (3 new), React 14/14, CLI incl. a new preview test; root test 22/22, typecheck 24/24, lint 13/13, format clean. Checked in Chromium with the user's own Android build: plays as iPhone 16 (iOS chrome), switches live to Galaxy S24.
+
+**Remaining limitations:** player E2E (incl. visual snapshots) not yet re-run: port 4280 was in use by the user's preview. A device switched mid-session keeps the app's look font until restart.
+
+---
+
 ## Developer guide (user-facing) and Phase-wording cleanup (2026-12-08)
 
 **Status:** ☑ done, committed with the user's approval.

@@ -30,6 +30,12 @@ export const parseTheme = (v: string | null): Theme =>
 export const parseNav = (v: string | null): Nav =>
   oneOf(v, ['gesture', 'three-button'] as const, 'gesture');
 
+/** `look` attribute → `android` | `ios`; absent or invalid → undefined (the device's or the file's look). */
+export const parseLook = (v: string | null): 'android' | 'ios' | undefined => {
+  const s = v?.trim();
+  return s === 'android' || s === 'ios' ? s : undefined;
+};
+
 /** Bottom bar height (CSS px) of the Android 3-button nav bar; the gesture bar comes from the preset. */
 export const THREE_BUTTON_BAR = 48;
 

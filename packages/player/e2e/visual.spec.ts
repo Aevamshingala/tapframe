@@ -22,7 +22,7 @@ async function open(page: Page, look: Look, device: string) {
   // Date is fixed in every frame; timers keep running, so the runtime boots as usual.
   await page.clock.setFixedTime(new Date('2026-11-27T09:41:00'));
   await page.goto(
-    `http://localhost:4280/pages/players.html?src=${LOOKS[look]}&device=${device}&scale=1`,
+    `http://localhost:4280/pages/players.html?src=${LOOKS[look]}&device=${device}&look=${look}&scale=1`,
   );
   await player(page).locator('.play').click();
   await expect(app(page).locator('h1')).toHaveText('Tapframe Fixture', { timeout: 10_000 });

@@ -57,6 +57,7 @@ You also need:
 | `scale`         | `'fit' \| number`               | `scale`          | `fit` or 0.1–4                                            |
 | `theme`         | `'light' \| 'dark' \| 'auto'`   | `theme`          | Colours of the controls and cards                         |
 | `nav`           | `'gesture' \| 'three-button'`   | `nav`            | Android look only                                         |
+| `look`          | `'android' \| 'ios'`            | `look`           | Forces a look; by default it follows `device`             |
 | `startPath`     | `string`                        | `start-path`     | Route to open, e.g. `/details`                            |
 | `apiOrigin`     | `string`                        | `api-origin`     | For hosted demo ids; not used yet                         |
 | `className`     | `string`                        | `class`          | Rendered as `class` (works the same in React 18 and 19)   |

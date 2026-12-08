@@ -35,10 +35,16 @@
         The player isn't built yet. Run <code>pnpm --filter @tapframe/player build</code>, then open
         this page with <code>tapframe preview</code>.
       </p>
-      <tap-frame id="p0" runtime-origin="http://localhost:4281"></tap-frame>
+      <tap-frame
+        id="p0"
+        runtime-origin="http://localhost:4281"
+        controls="restart,back,rotate,device,fullscreen"
+      ></tap-frame>
     </main>
     <script>
       // ?src=<url> picks the demo file; defaults to demo.tapframe next to this page.
+      // ?device=<preset>&look=android|ios pick the phone (tapframe preview --device / --look);
+      // the device menu under the phone switches it live.
       // Test hooks (spec › End-to-end): ?count=2 adds players, ?sessionMs=<ms> shortens the
       // session, and every player event is logged in window.__events with its time.
       const q = new URLSearchParams(location.search);
@@ -51,6 +57,7 @@
       }
       for (const p of document.querySelectorAll('tap-frame')) {
         p.setAttribute('src', q.get('src') || 'demo.tapframe');
+        for (const name of ['device', 'look']) if (q.has(name)) p.setAttribute(name, q.get(name));
         if (q.has('sessionMs')) p.__testSessionMs = Number(q.get('sessionMs'));
         for (const type of ['ready', 'start', 'screen', 'end', 'error'])
           p.addEventListener(type, (e) =>

@@ -21,6 +21,7 @@ export type TapframeElementAttributes = DetailedHTMLProps<
   scale?: string;
   theme?: string;
   nav?: string;
+  look?: string;
   'start-path'?: string;
   'runtime-origin'?: string;
   'api-origin'?: string;

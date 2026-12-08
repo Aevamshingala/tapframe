@@ -69,6 +69,12 @@ const previewArgs = {
     description: 'Playground port (default 4280); the runtime uses the next one',
     valueHint: 'port',
   },
+  device: {
+    type: 'string',
+    description: 'Phone to show, e.g. iphone-16 (no rebuild)',
+    valueHint: 'key',
+  },
+  look: { type: 'string', description: 'Platform look: android or ios', valueHint: 'look' },
   ...GLOBAL_ARGS,
 } as const satisfies ArgsDef;
 
@@ -163,6 +169,8 @@ function commands(io: Io, log: (stdoutToStderr?: boolean) => Logger, opts: RunOp
             cliVersion: CLI_VERSION,
             ...(args.file !== undefined ? { file: args.file } : {}),
             ...(args.port !== undefined ? { port: parsePort(args.port) } : {}),
+            ...(args.device !== undefined ? { device: parseDevice(args.device) } : {}),
+            ...(args.look !== undefined ? { look: parseLook(args.look) } : {}),
             open: args.open !== false,
           },
           log(),
