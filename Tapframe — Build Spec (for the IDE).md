@@ -306,7 +306,7 @@ Frame drawings are generic SVG phone shapes we draw ourselves. Never use Apple, 
 | `tapframe doctor` | 1 | Run the adapter's `scan()`. Print each dependency as works on web, shimmed, or blocking, with its note when it has one (a Flutter shim's note is the Flutter and Dart it needs: `shim needs Flutter 3.41.0 (Dart 3.11.0) or newer`). Scan only: doctor doesn't compare that with the installed SDK; `tapframe build` does (Flutter adapter › build step 1; DECISIONS M2.4-h). Exit 1 if any blocking item exists, else 0. No Expo, React Native or Flutter project in the current folder → exit 3. `--json` prints `{ framework, modules: ModuleReport[], blocking }` on stdout and sends every other message to stderr | `--json` |
 | `tapframe build` | 1 | Full pipeline below. Prints output path and size | `--out <dir>`, `--device`, `--look`, `--zip-ext`, `--keep-temp`, `--verbose` |
 | `tapframe preview` | 1 | Build (or use `--file`, checked like the runtime checks it), start a local server on port 4280 serving the playground page (with its `runtime-origin` pointed at the runtime server) and the demo at `/demo.tapframe`, and a second server on the next port (4281) acting as the runtime origin. Open the browser. `--port` sets the playground port; the runtime always uses the next one, and a taken port is an error (exit 2) naming which server it was for, never a silent switch to another port | `--file <path>`, `--no-open`, `--port` |
-| `tapframe record` | 1 (Milestone 3) | Start the app's normal web dev server with a recording proxy and save responses to `seed/network.har` | `--hosts <list>` |
+| `tapframe record` | 1 (Milestone 3) | Start the app's own web dev server (adapter `devServer`) behind a recording proxy on 127.0.0.1 and save the responses from `--hosts` to `seed.network` (default `seed/network.har`, HAR 1.2), cleaned and scanned as in build step 8. See Recording | `--hosts <list>` (required), `--port` (default 4290), `--force`, `--append`, `--no-open` |
 | `tapframe serve-runtime` | 1 | Serve only the runtime files on a given port, so a developer can test a demo on their own local site | `--port` (default 4281) |
 | `tapframe publish` | 2: don't build | Upload to the hosted product; print embed code | `--project <slug>` |
 | `tapframe login` | 2: don't build | Browser-based login for publish |  |
@@ -366,6 +366,17 @@ The checks in steps 1, 2 and 4, the app info and the seed paths run before the w
 | 5 | Framework build failed (show last 40 lines of its output) |
 | 10 | Unexpected error (print stack only with `--verbose`) |
 
+### Recording (`tapframe record`)
+
+DECISIONS M3.2-a…h.
+
+1. `--hosts` (required): hosts, host:port or http(s) origins, comma- or space-separated; no wildcards. Only these hosts are recorded.
+2. Before anything starts: config, then the target `seed.network` (default `seed/network.har`) must be inside the project (also through linked folders) and not a link or folder. If it exists, exit 2 unless `--force` (replace) or `--append` (add after its entries). Then the framework, the toolchain (exit 4) and the adapter's `devServer` (none → exit 3).
+3. The dev server runs on a free 127.0.0.1 port; a proxy on 127.0.0.1:`--port` (default 4290; taken → exit 2) forwards to it (HTTP and WebSocket) and adds `<script src="/__tapframe_record/<token>/recorder.js">` first in each HTML page (`Cache-Control: no-store`). No answer within 10 minutes, or the dev server exits first → exit 5 with its last 40 lines.
+4. The developer opens the proxy URL. The recorder wraps `fetch` and `XMLHttpRequest`; for listed hosts it posts what the browser received (after CORS) to `/__tapframe_record/<token>/report`. The app's API requests go to the real host unchanged (no MITM, no certificates). The proxy accepts only its own Host, same-origin JSON POSTs and the session token.
+5. The CLI checks every report again (listed host, field types, sizes) and keeps only Content-Type and Accept from the request. Skipped with a warning: opaque responses, bodies over 10 MB, failed requests, statuses outside 200–599, and POST/PUT/PATCH bodies replay can't key (multipart, streams, non-UTF-8 bytes). Limits: 5000 responses, 100 MB.
+6. Stop with Ctrl+C, SIGTERM or `q` + Enter (a dev server that exits by itself also stops recording). The responses are compacted (identical responses at the end of a request key's list are dropped; same replay), cleaned and scanned as in build step 8 (warnings never print values), and written atomically. A new file never replaces one created meanwhile (saved as `<name>.recorded-<time>.har`). Nothing recorded → nothing written. Exit 0.
+
 ### Adapter interface
 
 ```ts
@@ -374,6 +385,7 @@ export interface Adapter {
   detect(projectDir: string): Promise<boolean>;
   checkToolchain(projectDir: string): Promise<{ ok: boolean; message?: string }>; // the project's installed expo sets the Node range
   readAppInfo(projectDir: string): Promise<{ name: string; id: string; version: string }>;
+  devServer?(projectDir: string, opts: { port: number }): DevServerCommand; // tapframe record (M3.2-e): listens on 127.0.0.1:port only. Expo: `npx expo start --web --localhost --port <port>` with BROWSER=none; Flutter: `flutter run -d web-server --web-hostname 127.0.0.1 --web-port <port>`
   scan(projectDir: string, config?: Config): Promise<ModuleReport[]>; // config: shims.<pkg>.mode 'noop' (scan rule 4)
   build(ctx: BuildContext): Promise<BuildOutput>;
 }
@@ -735,7 +747,7 @@ The iframe needs `allow-same-origin` so the service worker and Cache Storage wor
 
 `Content-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https:; img-src * data: blob:; font-src * data:; connect-src 'self' <harOrigins> <liveHosts>; frame-src 'none'; worker-src 'self' blob:`. `<harOrigins>` is every origin found in the session's HAR; the worker builds the list. Only origins the policy can reach are listed: `replay-only` → HAR origins only, `live` → `liveHosts` only, `replay-then-live` → both. Browsers check CSP before a request reaches the worker, so a recorded origin must be allowed here or it can never be replayed. Add `'unsafe-eval'` only if Spike 1 or 2 shows a framework needs it.
 
-**HAR replay**
+**HAR replay** (keys come from `@tapframe/core/har-key`, which `tapframe record` uses too: M3.2-d)
 
 - Key = method + URL with query params sorted and params in `seed.ignoreParams` removed (default: `_`, `t`, `timestamp`, `cacheBust`), plus sha256 of the body for POST, PUT and PATCH.
 - Hit → `new Response(body, { status, headers })` from the recorded entry; repeated identical requests replay in order, then the last one repeats.
@@ -883,18 +895,23 @@ Both are thin wrappers around the player; neither adds behavior of its own.
 
 ```tsx
 'use client';
-import { useEffect, useRef } from 'react';
-
 export type TapframeProps = {
   src: string;
   device?: string;
   color?: string;
   autoplay?: 'visible' | 'click' | 'off';
   controls?: string;
+  poster?: string;
+  scale?: 'fit' | number;
+  theme?: 'light' | 'dark' | 'auto';
+  nav?: 'gesture' | 'three-button';
   startPath?: string;
+  runtimeOrigin?: string;
+  apiOrigin?: string;
   className?: string;
   style?: React.CSSProperties;
   onReady?: () => void;
+  onStart?: () => void;
   onScreen?: (path: string) => void;
   onEnd?: (reason: 'timeout' | 'user', seconds: number) => void;
   onError?: (code: string, message: string) => void;
@@ -902,9 +919,11 @@ export type TapframeProps = {
 ```
 
 - Imports `@tapframe/player` inside `useEffect` (dynamic `import()`), so server rendering in Next.js never touches `customElements`.
-- Renders `<tap-frame>` with props mapped to kebab-case attributes; attaches event listeners through a ref and removes them on unmount.
-- Ships a JSX type declaration for `tap-frame` in `IntrinsicElements`.
-- Test: renders in the Next.js App Router fixture page `fixtures/next-basic` with no hydration warnings.
+- Renders `<tap-frame>` with the props that are set mapped to kebab-case attributes, as strings; `className` is rendered as `class` (React 18 would write `classname` on a custom element; DECISIONS M3.4-c). Never spreads other props and never injects HTML.
+- Attaches event listeners through a ref and removes them on unmount or when a callback changes (M3.4-d).
+- The forwarded ref is the `<tap-frame>` element (`TapframeElement`); its methods exist once `customElements.whenDefined('tap-frame')` resolves (M3.4-b).
+- Ships a JSX type declaration for `tap-frame` in `React.JSX.IntrinsicElements` (React 18.3 and 19 types). Peer dependency `react >=18`. ESM + CJS with a `'use client'` banner.
+- Test: renders in the Next.js App Router fixture page `fixtures/next-basic` with no hydration warnings, in `next dev` and `next start`, in 3 browsers.
 
 ### WordPress plugin (Phase 2: don't build yet)
 
@@ -1057,6 +1076,8 @@ Every package has unit tests, and two fixture apps are built and played end to e
 
 **`fixtures/flutter-basic`**: the same screens and buttons using the Flutter plugins from the Shims section, plus a long `ListView` for the drag-to-scroll test. A standalone Flutter project (exact versions, the plugin releases the shims vendor, committed `pubspec.lock`) built with **Flutter 3.50.1**, since 8 of the 13 shims need 3.41 or newer (DECISIONS M2.6-a). Buttons: Haptics (`vibration`), Notify (`flutter_local_notifications`), Camera (`image_picker`), Location (`geolocator`), Share (`share_plus`; "Share: closed" when dismissed), Buy (`in_app_purchase`), Sign in (`google_sign_in`), Biometric (`local_auth`) and Sensors (`sensors_plus`); no Save image, as no Flutter plugin maps to `media-library` in v1. The counter uses `shared_preferences`, the fetch `package:http`, routes `/details` and `/settings/delete-account` (path URL strategy), and a "Demo: true" line shows `Tapframe.isDemo`. The fixture keeps Flutter's semantics tree on (`ensureSemantics()`) and tags widgets with `Semantics(identifier:)`, so the tests find them by the `flt-semantics-identifier` attribute (DECISIONS M2.6-d).
 
+**`fixtures/next-basic`** (Next.js App Router, exact versions; a pnpm workspace package, unlike the other fixtures, so it uses the local `@tapframe/react` and `@tapframe/player` builds; DECISIONS M3.4-e): `/` renders `<Tapframe>` from a client component with every callback and lists each event on the page, with "Hide demo" (unmount) and "Stop demo" (`ref.current.stop()`); `/plain` renders `<Tapframe>` straight from a server component. `scripts/make-demo.mjs` packs `public/demo.tapframe` with `@tapframe/core`. Its E2E (`pnpm --filter tapframe-fixture-next-basic e2e`) runs against `next dev` (:4290) and `next build` + `next start` (:4292), with the runtime from `tapframe serve-runtime` (:4291).
+
 ### Unit tests (Vitest)
 
 | Package | What to test |
@@ -1089,6 +1110,7 @@ Setup: build the fixture with the CLI, start `tapframe preview --no-open --file 
 | Network replay | Open home | Recorded response text visible; no real request leaves the test (assert with route interception) |
 | Routing | Open details, press back control | Back on home; `screen` events fired for both |
 | Excluded route | Navigate to `/settings/delete-account` | Toast "Not available in this demo", still on previous screen |
+| Record | `tapframe record --hosts api.fixture.test` on a copy of each fixture, API answered by a local stand-in, stop with q | One entry, no cookie/API-key headers or values saved or printed; the built copy shows the recorded text in preview with no external request |
 | Timeout | Playground sets `__testSessionMs = 3000` on the player | "Demo ended" overlay and `end` event with reason `timeout` |
 | Drag scroll (Flutter) | Mouse drag on the list | List offset changes |
 | Mobile mode | Playwright iPhone device profile | Poster card and "Open demo" overlay instead of the frame |

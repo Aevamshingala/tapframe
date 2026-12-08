@@ -6,6 +6,36 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M3.4: `@tapframe/react` + `fixtures/next-basic` (C18) (2026-12-08)
+
+**Status:** ☑ done in speed mode (user, 2026-12-07). Built by a subagent in a worktree, reviewed and cherry-picked.
+
+**Requirement:** ROADMAP M3.4; spec › React wrapper. Acceptance: renders in a Next.js App Router page with no hydration warnings; events mapped; listeners removed on unmount. **Met** in `next dev` and `next start`, 3 browsers.
+
+**Files:** `packages/react/src/{tapframe.tsx, jsx.ts, index.ts, tapframe.test.tsx, ssr.test.tsx}`, `tsup.config.ts`, `vitest.config.ts`, `package.json`, `tsconfig.json`; `fixtures/next-basic/` (app `/` and `/plain`, `scripts/make-demo.mjs`, `e2e/serve.mjs`, `e2e/react.spec.ts`, `playwright.config.ts`); `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `eslint.config.js`, `.prettierignore`, `.github/workflows/e2e.yml`. Spec (@tapframe/react, Fixture apps), DECISIONS M3.4-a…f, SECURITY.
+
+**Changes:** `'use client'` `forwardRef` component; dynamic player import in `useEffect`; fixed attribute table, strings only; 5 event listeners with exact callback arguments; ref = the element; JSX `IntrinsicElements` type; ESM + CJS + d.ts with a `'use client'` banner; 877 B gz (limit 1 KB).
+
+**Tests and results:** react unit 14/14 (mapping, omission, no markup parsing, events, unmount cleanup, ref API, import after mount, hydration with no warnings, SSR with booby-trapped browser globals); root lint 12/12, typecheck 22/22, test 21/21, build 11/11, format clean; fixture E2E **30 passed** (5 tests × 3 browsers × dev/prod). React 18.3.1 checked by hand (SSR, hydration, events, unmount, ref, d.ts).
+
+**Remaining limitations:** no React 18 run in CI; ref methods throw before the element is defined; fixture E2E needs root `pnpm build` first; lockfile grew by about 610 lines (Next).
+
+---
+
+## M3.2: `tapframe record` (HAR recording proxy, `--hosts`) (2026-12-08)
+
+**Status:** ☑ done in speed mode (user, 2026-12-07). Built by a subagent in a worktree, reviewed and cherry-picked (`4f8a2fa`).
+
+**Requirement:** ROADMAP M3.2; spec › CLI › Commands (`record`). Acceptance: the recorded HAR replays the fixture's request in E2E. **Met for both fixtures** (recorded through the real Expo and Flutter dev servers, then built and replayed).
+
+**Files (37):** core `src/har-key.ts` (new export `@tapframe/core/har-key`), `adapter.ts` (`DevServerCommand`, optional `devServer`), `secrets.ts` (`stage`), `inject.ts` (`injectScriptsHtml`); runtime `src/lib/har.ts`; adapter-expo and adapter-flutter `src/dev-server.ts`; cli `commands/record.ts`, `record-proxy.ts`, `recorder-script.ts`, `har-record.ts`, `har-file.ts`, `dev-server.ts`, `cli.ts`, `serve.ts`, `e2e/record/record.spec.ts`, `playwright.record.config.ts`; `.github/workflows/e2e.yml`, `eslint.config.js`; tests. Spec (Commands row, new Recording section, Adapter interface, HAR replay, End-to-end row), DECISIONS M3.2-a…h, SECURITY.
+
+**Tests and results:** root lint 11/11, typecheck 20/20, test 20/20, format clean; cli 164 tests (new: har-record 34, har-file 11, recorder-script 9, record-proxy 15, record 20), core 161, runtime 216 unchanged; `e2e:record` **4 passed** (Expo record 1.3 min, replay 1.3 min; Flutter record 4.6 min, replay 2.1 min). The E2E asserts one entry, no `x-api-key`/`set-cookie` in the file, neither secret value in the file or terminal output, a second run without `--force` exits 2 and leaves the file unchanged, and replay with every external request blocked.
+
+**Remaining limitations:** no `record.hosts` config key; not recorded: workers, service workers, `sendBeacon`, WebSockets/EventSource, `<img>`/`<script>` loads; CORS-filtered response headers, opaque responses impossible; `responseType: 'json'` XHR bodies re-serialised; multipart/stream/binary request bodies skipped; assumes no restrictive CSP on the dev page; E2E Chromium only; POSIX code paths run only on Windows; bare React Native without Expo unsupported.
+
+---
+
 ## M3.5: Remaining RN shims: react-native-purchases, expo-apple-authentication, expo-sensors (2026-12-08)
 
 **Status:** ☑ done in speed mode (user, 2026-12-07: finish Phase 1 with subagents, no per-task approval stop). Built by a subagent in a worktree, reviewed and cherry-picked by the coordinator (`2c66273`).
