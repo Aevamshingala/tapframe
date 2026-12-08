@@ -1,0 +1,8 @@
+# Next.js output and generated types
+.next/
+next-env.d.ts
+*.tsbuildinfo
+# Written (and re-added) by `next dev` 16.x: generated agent instructions, not fixture source
+AGENTS.md
+# Written by `pnpm demo` (scripts/make-demo.mjs); *.tapframe is ignored at the root too
+public/demo.tapframe

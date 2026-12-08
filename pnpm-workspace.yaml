@@ -1,5 +1,7 @@
 # fixtures/* are standalone apps (their own npm installs) that the CLI builds, like a user's project;
-# they aren't workspace packages.
+# they aren't workspace packages. The exception is fixtures/next-basic: the CLI doesn't build it, it's
+# the host page for @tapframe/react and must use the local builds (`workspace:*`).
 packages:
   - 'packages/*'
   - 'apps/*'
+  - 'fixtures/next-basic'

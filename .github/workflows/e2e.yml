@@ -53,6 +53,9 @@ jobs:
       # Includes the visual tests (Chromium only).
       - run: pnpm --filter @tapframe/player e2e
       - run: pnpm --filter tapframe e2e
+      # @tapframe/react in fixtures/next-basic (M3.4): next build + next start and next dev, with the
+      # runtime from `tapframe serve-runtime`.
+      - run: pnpm --filter tapframe-fixture-next-basic e2e
       # Builds fixtures/expo-basic with the CLI, then runs the spec's E2E scenarios on it.
       - run: pnpm --filter tapframe e2e:expo
 
@@ -77,4 +80,5 @@ jobs:
           path: |
             packages/*/test-results/
             packages/*/e2e/.out/
+            fixtures/next-basic/test-results/
           retention-days: 7

@@ -1,0 +1,34 @@
+{
+  "name": "tapframe-fixture-next-basic",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Next.js App Router fixture for @tapframe/react: a page with <Tapframe> that shows its events.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "demo": "node scripts/make-demo.mjs",
+    "runtime": "node ../../packages/cli/dist/bin.js serve-runtime --port 4291",
+    "dev": "next dev --hostname 127.0.0.1 --port 4290",
+    "build:next": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 4292",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@tapframe/react": "workspace:*",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@tapframe/core": "workspace:*",
+    "@types/node": "20.19.43",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}
