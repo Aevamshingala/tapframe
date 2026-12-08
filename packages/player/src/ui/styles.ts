@@ -12,7 +12,7 @@ button{font:inherit}
 .box{position:relative;overflow:hidden}
 .scaler{position:absolute;left:0;top:0;transform-origin:top left}
 .stage{position:relative}
-.stage.shaking{animation:tf-shake 50ms linear 4}
+.stage.shaking,.oscreen.shaking{animation:tf-shake 50ms linear 4}
 @keyframes tf-shake{25%{transform:translateX(3px)}75%{transform:translateX(-3px)}}
 .frame{position:absolute;left:0;top:0;line-height:0;transform-origin:top left}
 .screen{position:absolute;overflow:hidden;background:#000;color:#000}
@@ -93,5 +93,22 @@ button{font:inherit}
 .dialog .bio svg{width:40px;height:40px;fill:currentColor}
 .dialog .cancel{background:transparent;color:#555}
 .flash{position:absolute;inset:0;background:#fff;opacity:1;transition:opacity 150ms}
+.box[hidden],.mcard[hidden],.open[hidden]{display:none}
+.controls.off{display:none}
+.mcard{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  min-height:220px;padding:24px;border-radius:16px;background:linear-gradient(160deg,#334155,#0f172a);color:#fff;text-align:center}
+.mcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mcard img:not([src]){display:none}
+.mcard .name{position:relative;font-size:17px;font-weight:600;line-height:1.3;min-height:1.3em}
+.open{position:relative;min-height:44px;border:0;border-radius:22px;padding:12px 22px;background:var(--tf-accent);color:#fff;font-weight:600;cursor:pointer}
+.overlay{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;
+  background:#000;color:#000;overflow:hidden;overscroll-behavior:contain}
+.overlay::backdrop{background:#000}
+.oscreen{position:absolute;inset:0;overflow:hidden}
+.oscreen .viewport{inset:0}
+.overlay .close{position:absolute;z-index:5;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));
+  width:44px;height:44px;border-radius:50%;border:0;padding:0;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;cursor:pointer}
+.overlay .close svg{width:22px;height:22px;fill:currentColor}
+.open:focus-visible,.overlay .close:focus-visible{outline:3px solid var(--tf-accent);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.banner,.ring .bar{transition:none}.ring.indeterminate,.spinner{animation:none}}
 `;

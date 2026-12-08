@@ -71,9 +71,9 @@ test('nav=three-button: a taller Android nav bar whose back and home drive the a
   await play(page);
   const p = player(page);
   const a = app(page);
-  expect(await p.locator('.viewport').evaluate((v) => (v as HTMLElement).style.height)).toBe(
-    `${915 - 24 - 48}px`,
-  );
+  expect(
+    await p.locator('.screen .viewport').evaluate((v) => (v as HTMLElement).style.height),
+  ).toBe(`${915 - 24 - 48}px`);
   await expect(p.locator('.pill')).toBeHidden();
   await a.locator('#details').click();
   await expect(a.locator('#screen')).toHaveText('/details');
@@ -167,14 +167,16 @@ test('restart resets storage to the seed (new session)', async ({ page }) => {
 test('the session timer ends the demo (test hook)', async ({ page }) => {
   await open(page, 'sessionMs=3000');
   await play(page);
-  await expect(player(page).locator('.card')).toContainText('Demo ended', { timeout: 6000 });
+  await expect(player(page).locator('.screen .card')).toContainText('Demo ended', {
+    timeout: 6000,
+  });
   await expect(player(page).locator('iframe')).toHaveCount(0);
   const end = (await events(page, 'end'))[0]!;
   expect(end.detail).toMatchObject({ reason: 'timeout' });
   expect(await player(page).evaluate((p) => (p as unknown as { state: string }).state)).toBe(
     'ended',
   );
-  await player(page).locator('.card').getByRole('button', { name: 'Restart' }).click();
+  await player(page).locator('.screen .card').getByRole('button', { name: 'Restart' }).click();
   await expect(app(page).locator('h1')).toHaveText('Tapframe Fixture');
 });
 
@@ -197,7 +199,7 @@ test('rotate, device menu and setDevice resize in place without reloading the ap
   await play(page);
   await app(page).locator('#counter').click();
   await expect(app(page).locator('#count')).toHaveText('4');
-  const viewport = player(page).locator('.viewport');
+  const viewport = player(page).locator('.screen .viewport');
   const size = () =>
     viewport.evaluate((v) => [(v as HTMLElement).style.width, (v as HTMLElement).style.height]);
   expect(await size()).toEqual(['412px', '875px']);
@@ -267,7 +269,7 @@ test('messages from anything but its own iframe are ignored', async ({ page }) =
 });
 
 test.describe('error states', () => {
-  const card = (page: Page) => player(page).locator('.card');
+  const card = (page: Page) => player(page).locator('.screen .card');
   const errorCode = async (page: Page) => {
     await expect.poll(async () => (await events(page, 'error')).length).toBe(1);
     return (await events(page, 'error'))[0]!.detail!.code;
@@ -326,7 +328,7 @@ test.describe('new-tab fallback (SEC-R11)', () => {
     await open(page, 'runtime=http://localhost:4284');
     await page.evaluate(() => (window.name = 'tapframe-host'));
     await player(page).locator('.play').click();
-    const card = player(page).locator('.card');
+    const card = player(page).locator('.screen .card');
     await expect(card).toContainText("This browser can't run the demo here.");
     const [tab] = await Promise.all([
       page.context().waitForEvent('page'),

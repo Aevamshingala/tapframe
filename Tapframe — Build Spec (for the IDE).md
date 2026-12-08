@@ -847,6 +847,13 @@ The stage is a fixed-size box (frame width × frame height in CSS px). A `Resize
 
 Show the poster card with an "Open demo" button. On tap, open a full-screen overlay (`position: fixed; inset: 0`) and create the iframe directly inside it (never move an existing iframe) at the viewport size, with no frame, no scaling and a close button; lock page scroll while open. The client script skips touch emulation automatically.
 
+- **When the mode applies (DECISIONS M3.1-a):** the media query `(pointer: coarse) and (max-width: 600px)` is checked when the demo opens and the mode is kept until it is closed: a phone rotated past 600 px keeps the overlay (the iframe is resized in place, not reloaded); the frame or card is chosen again only while idle.
+- **Opening (M3.1-b):** `autoplay="visible"` never opens the overlay on its own (it would take over the page while scrolling); the Open demo button or `start()` does.
+- **The overlay** is a modal `<dialog>` opened with `showModal()` (top layer; the page behind is inert), named "<app name> demo" (`aria-label`). Focus starts on the close button ("Close demo", a real `<button>`, keyboard operable) and goes back to the Open demo button when it closes. The system UI (sheets, banners, toasts, loading, the shake) is drawn inside the overlay. The poster card keeps room for the app's name, so the Open demo button doesn't move when the name arrives.
+- **Cards (M3.1-c):** "Demo ended" and error cards show inside the overlay; the close button stays available.
+- **Closing (M3.1-d):** the close button and Esc close the overlay, remove the iframe and dispatch `end` with reason `user`, once per session (a session already ended by the timer or an error ends nothing more). The Android back button isn't captured.
+- **Scroll lock (M3.1-e):** while open, `overflow: hidden` and `overflow-anchor: none` (both `!important`) go on `<html>` and `<body>`; the first stops the user scrolling the page, the second stops the browser's scroll anchoring moving it when something behind the overlay changes size. The lock is counted across players, and the last close restores the page's own inline values and priorities exactly. The scroll position isn't saved or restored: nothing but the page's own scripts can move it while locked.
+
 ### Controls
 
 Real `<button>`s with `aria-label`s, keyboard focusable: restart, back, rotate (swap iframe width and height; the frame drawing turns −90°, the status bar is hidden and the bottom bar becomes a strip on the right, as on a phone in landscape), device (menu of presets plus "No frame"), fullscreen (`requestFullscreen()` on the host; in full screen `fit` also limits the scale by the height).

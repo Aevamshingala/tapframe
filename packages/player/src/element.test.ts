@@ -605,3 +605,250 @@ describe('new-tab fallback (SEC-R11)', () => {
     expect($<HTMLButtonElement>(p, '.card .action').hidden).toBe(true);
   });
 });
+
+describe('phones and tablets (M3.1)', () => {
+  let mobile = true;
+  const media = new Set<() => void>();
+  /** Flips the stubbed `(pointer: coarse) and (max-width: 600px)` and tells the listeners. */
+  const setMobile = (m: boolean) => {
+    mobile = m;
+    for (const l of media) l();
+  };
+  const dialog = (p: Player) => $<HTMLDialogElement>(p, '.overlay');
+  const ends = (log: ReturnType<typeof events>) => log.filter((e) => e.type === 'end');
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const overflow = (s: CSSStyleDeclaration) => s.getPropertyValue('overflow');
+
+  beforeEach(() => {
+    mobile = true;
+    media.clear();
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        media: query,
+        get matches() {
+          return query.includes('pointer: coarse') && mobile; // not prefers-reduced-motion
+        },
+        addEventListener: (_: string, l: () => void) => media.add(l),
+        removeEventListener: (_: string, l: () => void) => media.delete(l),
+      })),
+    );
+    // jsdom has no showModal/close; the browser queues the close event, so do the same.
+    HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+      this.open = true;
+    });
+    HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+      if (!this.open) return;
+      this.open = false;
+      setTimeout(() => this.dispatchEvent(new Event('close')));
+    });
+  });
+  afterEach(() => {
+    document.documentElement.style.removeProperty('overflow');
+    document.body.style.removeProperty('overflow');
+  });
+
+  /** Taps Open demo and plays the runtime's part of the handshake. */
+  async function openDemo(p: Player) {
+    $<HTMLButtonElement>(p, '.open').click();
+    await vi.waitFor(() => expect($(p, 'iframe')).not.toBeNull());
+    const iframe = $<HTMLIFrameElement>(p, 'iframe');
+    const post = (iframe.contentWindow as unknown as { postMessage: ReturnType<typeof vi.fn> })
+      .postMessage;
+    fromRuntime(iframe.contentWindow, 'runtime.ready', { runtimeVersion: '0.0.0' });
+    await vi.waitFor(() => expect(post).toHaveBeenCalled());
+    fromRuntime(iframe.contentWindow, 'runtime.loaded', {
+      manifest: { name: 'Fixture', platformLook: 'ios' },
+    });
+    await vi.waitFor(() => expect(p.state).toBe('running'));
+    return { iframe, post };
+  }
+
+  it('shows the poster card with Open demo instead of the frame and controls', () => {
+    const p = mount({ controls: 'restart,back' });
+    expect(window.matchMedia).toHaveBeenCalledWith('(pointer: coarse) and (max-width: 600px)');
+    expect($(p, '.box').hidden).toBe(true);
+    expect($(p, '.controls').classList.contains('off')).toBe(true);
+    expect($(p, '.mcard').hidden).toBe(false);
+    expect($(p, '.open').textContent).toBe('Open demo');
+    expect($(p, '.open').tagName).toBe('BUTTON');
+    expect(dialog(p).open).toBe(false);
+    expect($(p, 'iframe')).toBeNull();
+  });
+
+  it('a fine pointer or a wide viewport keeps the frame (desktop unchanged)', () => {
+    mobile = false;
+    const p = mount();
+    expect($(p, '.box').hidden).toBe(false);
+    expect($(p, '.controls').classList.contains('off')).toBe(false);
+    expect($(p, '.mcard').hidden).toBe(true);
+  });
+
+  it('Open demo: a named modal dialog, the iframe created inside it, page scroll locked, close focused', async () => {
+    const p = mount();
+    $<HTMLButtonElement>(p, '.open').click();
+    expect(HTMLDialogElement.prototype.showModal).toHaveBeenCalledTimes(1);
+    expect(dialog(p).open).toBe(true);
+    expect(shadow(p).activeElement).toBe($(p, '.overlay .close'));
+    expect($(p, '.overlay .close').getAttribute('aria-label')).toBe('Close demo');
+    expect(dialog(p).getAttribute('aria-label')).toBe('Demo');
+    expect(overflow(document.documentElement.style)).toBe('hidden');
+    expect(overflow(document.body.style)).toBe('hidden');
+    expect($(p, '.oscreen .poster').classList.contains('loading')).toBe(true);
+
+    const { iframe } = await openDemo(p);
+    expect(iframe.parentElement).toBe($(p, '.oscreen .viewport'));
+    expect($(p, '.screen iframe')).toBeNull();
+    expect(iframe.getAttribute('sandbox')).toBe(
+      'allow-scripts allow-same-origin allow-popups allow-forms',
+    );
+    expect(dialog(p).getAttribute('aria-label')).toBe('Fixture demo');
+    expect($(p, '.oscreen .poster').hidden).toBe(true);
+    expect($(p, '.oscreen').classList.contains('ios')).toBe(true);
+  });
+
+  it('the close button stops the demo: exactly one end (user), scroll and focus restored', async () => {
+    document.documentElement.style.setProperty('overflow', 'scroll');
+    const p = mount();
+    const log = events(p);
+    await openDemo(p);
+    $<HTMLButtonElement>(p, '.overlay .close').click();
+    expect(p.state).toBe('idle');
+    expect($(p, 'iframe')).toBeNull();
+    expect(dialog(p).open).toBe(false);
+    expect(overflow(document.documentElement.style)).toBe('scroll');
+    expect(overflow(document.body.style)).toBe('');
+    expect(shadow(p).activeElement).toBe($(p, '.open'));
+    expect($(p, '.mcard').hidden).toBe(false);
+    await tick(); // the queued close event must not stop (or end) a second time
+    expect(ends(log)).toEqual([{ type: 'end', detail: { reason: 'user', seconds: 0 } }]);
+  });
+
+  it('Esc (cancel) is the same as the close button: one end', async () => {
+    const p = mount();
+    const log = events(p);
+    await openDemo(p);
+    const cancel = new Event('cancel', { cancelable: true });
+    dialog(p).dispatchEvent(cancel);
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(dialog(p).open).toBe(false);
+    await tick();
+    expect(ends(log).map((e) => e.detail)).toEqual([{ reason: 'user', seconds: 0 }]);
+  });
+
+  it('a dialog closed by the browser itself still stops the demo once', async () => {
+    const p = mount();
+    const log = events(p);
+    await openDemo(p);
+    dialog(p).open = false;
+    dialog(p).dispatchEvent(new Event('close'));
+    expect(p.state).toBe('idle');
+    expect(overflow(document.documentElement.style)).toBe('');
+    await tick();
+    expect(ends(log)).toHaveLength(1);
+  });
+
+  it('stop() then start() at once: the queued close event leaves the new overlay open', async () => {
+    const p = mount();
+    await openDemo(p);
+    p.stop();
+    void p.start();
+    await tick();
+    expect(dialog(p).open).toBe(true);
+    expect(p.state).toBe('loading');
+    expect(overflow(document.documentElement.style)).toBe('hidden');
+    p.stop();
+    expect(overflow(document.documentElement.style)).toBe('');
+  });
+
+  it('the mode is fixed while open (M3.1-a): a wide viewport keeps the overlay and the same iframe', async () => {
+    const p = mount();
+    const { iframe, post } = await openDemo(p);
+    setMobile(false);
+    expect(dialog(p).open).toBe(true);
+    expect($(p, 'iframe')).toBe(iframe);
+    expect(iframe.parentElement).toBe($(p, '.oscreen .viewport'));
+    expect($(p, '.box').hidden).toBe(true);
+    expect(post).toHaveBeenCalledTimes(1); // no reload
+    p.stop();
+    expect($(p, '.box').hidden).toBe(false); // idle again: the frame
+    expect($(p, '.mcard').hidden).toBe(true);
+  });
+
+  it('while idle the mode follows the media query; a framed demo keeps the frame', async () => {
+    mobile = false;
+    const p = mount();
+    setMobile(true);
+    expect($(p, '.mcard').hidden).toBe(false);
+    setMobile(false);
+    expect($(p, '.mcard').hidden).toBe(true);
+    void p.start();
+    await vi.waitFor(() => expect($(p, '.screen iframe')).not.toBeNull());
+    setMobile(true);
+    expect($(p, '.box').hidden).toBe(false);
+    expect($(p, '.screen iframe')).not.toBeNull();
+    expect(dialog(p).open).toBe(false);
+    p.stop();
+    expect($(p, '.mcard').hidden).toBe(false); // idle: follows the media query again
+  });
+
+  it('system UI is drawn in the overlay; haptics shake the overlay screen', async () => {
+    const p = mount();
+    const { iframe } = await openDemo(p);
+    fromRuntime(iframe.contentWindow, 'toast.show', { text: 'Saved' });
+    fromRuntime(iframe.contentWindow, 'haptics.impact', { style: 'light' });
+    expect($(p, '.oscreen .layer .toast').textContent).toBe('Saved');
+    expect($(p, '.screen .layer').childElementCount).toBe(0);
+    expect($(p, '.oscreen').classList.contains('shaking')).toBe(true);
+  });
+
+  it('the session timeout shows "Demo ended" in the overlay; closing then ends nothing more', async () => {
+    const p = mount();
+    p.__testSessionMs = 300;
+    const log = events(p);
+    await openDemo(p);
+    await vi.waitFor(() => expect(p.state).toBe('ended'));
+    expect(dialog(p).open).toBe(true);
+    expect($(p, 'iframe')).toBeNull();
+    expect($(p, '.oscreen .card').hidden).toBe(false);
+    expect($(p, '.oscreen .card .msg').textContent).toBe('Demo ended');
+    expect(overflow(document.documentElement.style)).toBe('hidden');
+    $<HTMLButtonElement>(p, '.overlay .close').click();
+    await tick();
+    expect(ends(log).map((e) => (e.detail as { reason: string }).reason)).toEqual(['timeout']);
+    expect(overflow(document.documentElement.style)).toBe('');
+  });
+
+  it('autoplay=visible does not open the overlay (M3.1-b); start() does', () => {
+    let callback: IntersectionObserverCallback = () => undefined;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(cb: IntersectionObserverCallback) {
+          callback = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const p = mount({ autoplay: 'visible' });
+    callback([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    expect(p.state).toBe('idle');
+    expect(dialog(p).open).toBe(false);
+    void p.start();
+    expect(dialog(p).open).toBe(true);
+    p.stop();
+  });
+
+  it('autoplay=off hides Open demo', () => {
+    expect($(mount({ autoplay: 'off' }), '.open').hidden).toBe(true);
+  });
+
+  it('removing the player while the overlay is open unlocks page scroll', async () => {
+    const p = mount();
+    await openDemo(p);
+    p.remove();
+    expect(overflow(document.documentElement.style)).toBe('');
+    expect(overflow(document.body.style)).toBe('');
+  });
+});

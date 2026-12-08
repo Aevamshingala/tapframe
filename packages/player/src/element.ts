@@ -33,6 +33,7 @@ import { ERRORS, PlayerError, toErrorCode, type ErrorCode } from './lib/errors.j
 import { computeScale, layout, type Layout } from './lib/geometry.js';
 import { fetchFile } from './lib/load.js';
 import { readManifest, webcamEnabled } from './lib/manifest.js';
+import { lockScroll, MOBILE_QUERY, unlockScroll } from './lib/mobile.js';
 import { nextState, type State, type Transition } from './lib/state.js';
 import { ICONS } from './ui/icons.js';
 import { STYLES } from './ui/styles.js';
@@ -70,6 +71,11 @@ type Waiter = {
   reject: (err: PlayerError) => void;
 };
 
+const RING = `<svg class="ring" viewBox="0 0 72 72" role="progressbar" aria-label="Loading demo"><circle class="track" cx="36" cy="36" r="30"/><circle class="bar" cx="36" cy="36" r="30" stroke-dasharray="188.5" stroke-dashoffset="188.5"/></svg>`;
+const CARD = `<div class="card" role="alert" hidden><p class="msg"></p><button type="button" class="action"></button></div>`;
+
+// .mcard and .overlay are the phone/tablet mode (M3.1): a poster card, and a modal <dialog> (top
+// layer, so no transformed ancestor can clip it) with its own viewport, system UI layer and cards.
 const TEMPLATE = `<style>${STYLES}</style>
 <div class="box"><div class="scaler"><div class="stage" part="stage">
   <div class="frame" part="frame"></div>
@@ -85,12 +91,22 @@ const TEMPLATE = `<style>${STYLES}</style>
     <div class="poster" part="poster"><img alt="">
       <div class="name"></div>
       <button class="play" type="button" aria-label="Play demo">${ICONS.play}</button>
-      <svg class="ring" viewBox="0 0 72 72" role="progressbar" aria-label="Loading demo"><circle class="track" cx="36" cy="36" r="30"/><circle class="bar" cx="36" cy="36" r="30" stroke-dasharray="188.5" stroke-dashoffset="188.5"/></svg>
+      ${RING}
     </div>
-    <div class="card" role="alert" hidden><p class="msg"></p><button type="button" class="action"></button></div>
+    ${CARD}
   </div>
 </div></div></div>
-<div class="controls" part="controls"></div>`;
+<div class="controls" part="controls"></div>
+<div class="mcard" hidden><img alt=""><div class="name"></div><button type="button" class="open">Open demo</button></div>
+<dialog class="overlay" aria-label="Demo">
+  <div class="oscreen">
+    <div class="viewport"></div>
+    <div class="layer"></div>
+    <div class="poster"><div class="name"></div>${RING}</div>
+    ${CARD}
+  </div>
+  <button type="button" class="close" aria-label="Close demo">${ICONS.close}</button>
+</dialog>`;
 
 export class TapframeElement extends HTMLElement {
   static readonly observedAttributes = [
@@ -140,6 +156,12 @@ export class TapframeElement extends HTMLElement {
   #modal?: { modal: Modal<unknown>; request: Incoming };
   #resize?: ResizeObserver;
   #visible?: IntersectionObserver;
+  #media?: MediaQueryList;
+  /** Poster card instead of the frame (M3.1); only changes while idle (M3.1-a). */
+  #mobile = false;
+  #overlayOpen = false;
+  /** Gets focus back when the overlay closes: the Open demo button, or what had focus. */
+  #returnFocus?: HTMLElement | null;
 
   constructor() {
     super();
@@ -147,9 +169,28 @@ export class TapframeElement extends HTMLElement {
     this.#root = this.attachShadow({ mode: 'open' });
     this.#root.innerHTML = TEMPLATE;
     this.#q('.play').addEventListener('click', () => void this.start());
-    this.#q('.card .action').addEventListener('click', () => this.#cardAction());
+    for (const b of this.#root.querySelectorAll('.card .action'))
+      b.addEventListener('click', () => this.#cardAction());
     this.#q('.nav .back').addEventListener('click', () => this.#navBack());
     this.#q('.nav .home').addEventListener('click', () => this.#navHome());
+    const open = this.#q('.open');
+    open.addEventListener('click', () => {
+      this.#returnFocus = open; // Safari doesn't focus a clicked button, so say it explicitly
+      void this.start();
+    });
+    const dialog = this.#q<HTMLDialogElement>('.overlay');
+    this.#q('.overlay .close').addEventListener('click', () => this.stop());
+    // Esc: the same as the close button (M3.1-d).
+    dialog.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      this.stop();
+    });
+    // Closed some other way (e.g. the browser ignored preventDefault): still a stop. After stop()
+    // #overlayOpen is false, so this never ends the demo twice; `dialog.open` covers a stop() then
+    // start() before this (queued) event arrives.
+    dialog.addEventListener('close', () => {
+      if (this.#overlayOpen && !dialog.open) this.stop();
+    });
   }
 
   get state(): State {
@@ -162,8 +203,11 @@ export class TapframeElement extends HTMLElement {
     this.#connected = true;
     window.addEventListener('message', this.#onMessage);
     document.addEventListener('fullscreenchange', this.#onFullscreen);
+    this.#media = window.matchMedia?.(MOBILE_QUERY);
+    this.#media?.addEventListener?.('change', this.#onMedia);
     this.#renderControls();
     this.#renderPoster();
+    this.#renderMode();
     this.#relayout();
     this.#tickClock();
     if (typeof ResizeObserver === 'function') {
@@ -177,10 +221,12 @@ export class TapframeElement extends HTMLElement {
     this.#connected = false;
     window.removeEventListener('message', this.#onMessage);
     document.removeEventListener('fullscreenchange', this.#onFullscreen);
+    this.#media?.removeEventListener?.('change', this.#onMedia);
     this.#resize?.disconnect();
     this.#visible?.disconnect();
     clearTimeout(this.#clockTimer);
     this.#teardown();
+    this.#closeOverlay(); // unlocks page scroll; there is nothing left to focus
     this.#state = 'idle';
   }
 
@@ -202,6 +248,8 @@ export class TapframeElement extends HTMLElement {
   async start(): Promise<void> {
     if (this.#state === 'loading' || this.#state === 'running') return;
     const token = ++this.#token;
+    // Phone/tablet mode: everything from here on (loading ring, iframe, cards) is in the overlay.
+    if (this.#mobile && !this.#overlayOpen) this.#openOverlay();
     this.#go('start');
     this.#hideCard();
     this.#showLoading(true);
@@ -255,7 +303,7 @@ export class TapframeElement extends HTMLElement {
     }
   }
 
-  /** Removes the iframe and returns to the poster. */
+  /** Removes the iframe and returns to the poster (closing the overlay in phone/tablet mode). */
   stop(): void {
     const wasRunning = this.#state === 'running';
     const seconds = this.#seconds();
@@ -263,7 +311,10 @@ export class TapframeElement extends HTMLElement {
     this.#go('stop');
     this.#hideCard();
     this.#showLoading(false);
+    const returnFocus = this.#closeOverlay();
     this.#q('.poster').hidden = false;
+    this.#renderMode();
+    if (returnFocus?.isConnected) returnFocus.focus();
     if (wasRunning) this.#emit('end', { reason: 'user', seconds });
   }
 
@@ -304,8 +355,8 @@ export class TapframeElement extends HTMLElement {
     f.setAttribute('sandbox', SANDBOX);
     if (this.#camera) f.setAttribute('allow', 'camera');
     f.src = `${this.#origin}/runtime.html?v=${encodeURIComponent(PLAYER_VERSION)}`;
-    // Created in place and never moved: moving an iframe reloads it.
-    this.#q('.viewport').append(f);
+    // Created in place (in the overlay in phone/tablet mode) and never moved: moving reloads it.
+    this.#s('.viewport').append(f);
     this.#iframe = f;
   }
 
@@ -369,7 +420,7 @@ export class TapframeElement extends HTMLElement {
     this.#renderPoster();
     this.#go('loaded');
     this.#showLoading(false);
-    this.#q('.poster').hidden = true;
+    this.#s('.poster').hidden = true;
     this.#startedAt = Date.now();
     this.#startSessionTimer();
     this.#resolveReady();
@@ -421,7 +472,7 @@ export class TapframeElement extends HTMLElement {
 
   #act(msg: Incoming): void {
     const p = msg.payload;
-    const layer = this.#q('.layer');
+    const layer = this.#s('.layer');
     const insets = this.#insets();
     switch (msg.type) {
       case 'app.started':
@@ -503,7 +554,7 @@ export class TapframeElement extends HTMLElement {
       setTimeout(() => icon.classList.remove('on'), VIBRATE_ICON_MS);
       return;
     }
-    const stage = this.#q('.stage');
+    const stage = this.#q(this.#overlayOpen ? '.oscreen' : '.stage');
     stage.classList.remove('shaking');
     void stage.offsetWidth; // restart the animation
     stage.classList.add('shaking');
@@ -605,7 +656,7 @@ export class TapframeElement extends HTMLElement {
     this.#clearWaiter();
     clearTimeout(this.#sessionTimer);
     this.#closeModal();
-    this.#q('.layer').replaceChildren();
+    for (const layer of this.#root.querySelectorAll('.layer')) layer.replaceChildren();
     this.#q('.loc').classList.remove('on');
     this.#removeIframe();
     if (this.#port) {
@@ -651,6 +702,7 @@ export class TapframeElement extends HTMLElement {
   }
 
   #insets(): { top: number; bottom: number } {
+    if (this.#overlayOpen) return { top: 0, bottom: 0 }; // no status or bottom bar in the overlay
     const l = this.#layout;
     return l && !l.rotated ? { top: l.statusBar, bottom: l.bottomBar } : { top: 0, bottom: 0 };
   }
@@ -688,8 +740,10 @@ export class TapframeElement extends HTMLElement {
       borderRadius: framed ? px(preset.cornerRadius) : '0',
     });
     screen.classList.toggle('rotated', l.rotated);
-    screen.classList.toggle('ios', this.#look() === 'ios');
-    screen.classList.toggle('android', this.#look() === 'android');
+    for (const s of [screen, this.#q('.oscreen')]) {
+      s.classList.toggle('ios', this.#look() === 'ios');
+      s.classList.toggle('android', this.#look() === 'android');
+    }
     screen.classList.toggle('nav3', nav3);
     // A short status bar has no notch to clear (iPhone SE: 20 px), so no iOS top padding (M1.13-g).
     screen.classList.toggle('compact', preset.statusBar <= 24);
@@ -743,12 +797,17 @@ export class TapframeElement extends HTMLElement {
   }
 
   #renderPoster(): void {
-    const img = this.#q<HTMLImageElement>('.poster img');
     const poster = this.getAttribute('poster');
-    if (poster) img.src = new URL(poster, document.baseURI).href;
-    else img.removeAttribute('src');
-    this.#q('.poster .name').textContent = this.#manifest?.name ?? '';
-    this.#q('.play').hidden = parseAutoplay(this.getAttribute('autoplay')) === 'off';
+    for (const img of this.#root.querySelectorAll<HTMLImageElement>('.poster img, .mcard img')) {
+      if (poster) img.src = new URL(poster, document.baseURI).href;
+      else img.removeAttribute('src');
+    }
+    const name = this.#manifest?.name ?? '';
+    for (const el of this.#root.querySelectorAll('.name')) el.textContent = name;
+    this.#q('.overlay').setAttribute('aria-label', name ? `${name} demo` : 'Demo');
+    const off = parseAutoplay(this.getAttribute('autoplay')) === 'off';
+    this.#q('.play').hidden = off;
+    this.#q('.open').hidden = off;
   }
 
   #setupAutoplay(): void {
@@ -758,6 +817,9 @@ export class TapframeElement extends HTMLElement {
     if (typeof IntersectionObserver !== 'function') return; // falls back to the play button
     this.#visible = new IntersectionObserver(
       (entries) => {
+        // Phones and tablets open the overlay only on a tap (M3.1-b); keep watching in case the
+        // mode changes back to the frame.
+        if (this.#mobile) return;
         if (entries.some((e) => e.isIntersecting) && this.#state === 'idle') {
           this.#visible?.disconnect();
           void this.start();
@@ -769,7 +831,7 @@ export class TapframeElement extends HTMLElement {
   }
 
   #showLoading(on: boolean): void {
-    const poster = this.#q('.poster');
+    const poster = this.#s('.poster');
     poster.classList.toggle('loading', on);
     if (on) {
       poster.hidden = false;
@@ -778,8 +840,8 @@ export class TapframeElement extends HTMLElement {
   }
 
   #progress(loaded: number, total: number | undefined): void {
-    const ring = this.#q<SVGElement>('.ring');
-    const bar = this.#q<SVGCircleElement>('.ring .bar');
+    const ring = this.#s<SVGElement>('.ring');
+    const bar = this.#s<SVGCircleElement>('.ring .bar');
     ring.classList.toggle('indeterminate', !total);
     const fraction = total ? Math.min(1, loaded / total) : 0.25;
     bar.setAttribute('stroke-dashoffset', String(188.5 * (1 - fraction)));
@@ -790,19 +852,65 @@ export class TapframeElement extends HTMLElement {
   #cardHandler?: () => void;
 
   #showCard(text: string, action?: string, onAction?: () => void): void {
-    const card = this.#q('.card');
+    const card = this.#s('.card');
     card.hidden = false;
-    this.#q('.card .msg').textContent = text;
-    const button = this.#q<HTMLButtonElement>('.card .action');
+    this.#s('.card .msg').textContent = text;
+    const button = this.#s<HTMLButtonElement>('.card .action');
     button.hidden = !action;
     button.textContent = action ?? '';
     this.#cardHandler = onAction;
-    this.#q('.poster').hidden = true;
+    this.#s('.poster').hidden = true;
   }
 
   #hideCard(): void {
-    this.#q('.card').hidden = true;
+    for (const card of this.#root.querySelectorAll<HTMLElement>('.card')) card.hidden = true;
     this.#cardHandler = undefined;
+  }
+
+  // ---------- phones and tablets (M3.1) ----------
+
+  /** The active screen's element: the overlay's while it is open, otherwise the frame's. */
+  #s<T extends Element = HTMLElement>(sel: string): T {
+    return this.#q(this.#overlayOpen ? '.oscreen' : '.screen').querySelector(sel) as T;
+  }
+
+  #onMedia = (): void => this.#renderMode();
+
+  /**
+   * Poster card or frame. Decided only while idle (M3.1-a): a framed demo or an open overlay keeps
+   * its mode until it is stopped, so the iframe never has to move (rotating a phone past 600 px).
+   */
+  #renderMode(): void {
+    if (this.#state !== 'idle' || this.#overlayOpen) return;
+    this.#mobile = this.#media?.matches === true;
+    this.#q('.box').hidden = this.#mobile;
+    this.#q('.controls').classList.toggle('off', this.#mobile);
+    this.#q('.mcard').hidden = !this.#mobile;
+    if (!this.#mobile) this.#applyScale();
+  }
+
+  #openOverlay(): void {
+    if (!this.#returnFocus) {
+      let active = document.activeElement;
+      while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+      this.#returnFocus = active as HTMLElement | null;
+    }
+    this.#overlayOpen = true;
+    lockScroll(document);
+    this.#q<HTMLDialogElement>('.overlay').showModal();
+    this.#q<HTMLButtonElement>('.overlay .close').focus();
+  }
+
+  /** Closes the overlay and unlocks page scroll; returns the element that should get focus back. */
+  #closeOverlay(): HTMLElement | null | undefined {
+    if (!this.#overlayOpen) return undefined;
+    this.#overlayOpen = false;
+    const dialog = this.#q<HTMLDialogElement>('.overlay');
+    if (dialog.open) dialog.close();
+    unlockScroll(document);
+    const returnFocus = this.#returnFocus;
+    this.#returnFocus = undefined;
+    return returnFocus;
   }
 
   #cardAction(): void {

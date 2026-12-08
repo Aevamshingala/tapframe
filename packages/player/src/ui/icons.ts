@@ -32,4 +32,7 @@ export const ICONS = {
   navHome: svg('M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14z'),
   navRecents: svg('M6 6h12v12H6z'),
   check: svg('M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'),
+  close: svg(
+    'M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6z',
+  ),
 } as const;

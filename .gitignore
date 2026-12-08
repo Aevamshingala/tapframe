@@ -30,3 +30,6 @@ playwright-report/
 
 # Generated E2E fixtures
 **/e2e/.out/
+
+# Claude Code agent worktrees
+.claude/worktrees/

@@ -6,6 +6,49 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M3.1: Phone/tablet full-screen overlay mode (2026-12-07)
+
+**Status:** ☑ approved by the user 2026-12-07 ("approved current phase"), with M3.1-a…d (approved up front 2026-12-04) and M3.1-e, M3.1-f. Committed on its own.
+
+**Requirement:** ROADMAP M3.1, spec › Player › Phones and tablets; E2E "Mobile mode". Acceptance: Mobile mode E2E passes; page scroll locked while open; iframe never reparented. User requirements (2026-12-04): explicit page-scroll lock with exact restore (not only `showModal()`), accessible focus (dialog name, initial focus, keyboard close button, focus back to Open demo); iframe lifecycle unchanged, one `end` (user) per stop, desktop behaviour unchanged.
+
+**Plan:** mode detection + scroll lock helper → poster card and modal overlay in the element → unit tests → player mobile E2E → Expo and Flutter Mobile mode E2E → regression (player desktop + visual, runtime, size) → spec, DECISIONS, SECURITY, ROADMAP.
+
+**Files**
+
+- `packages/player/src/lib/mobile.ts` (new), `src/lib/mobile.test.ts` (new, 4 tests)
+- `packages/player/src/element.ts`, `src/element.test.ts` (+14 tests), `src/ui/styles.ts`, `src/ui/icons.ts`
+- `packages/player/e2e/mobile.spec.ts` (new, 7 tests), `e2e/pages/players.html` (viewport meta), `e2e/player.spec.ts` (selectors scoped to the frame's `.screen`, see below)
+- `packages/cli/e2e/expo/mobile.spec.ts`, `packages/cli/e2e/flutter/mobile.spec.ts` (new, 1 test each × 3 browsers)
+- Spec › Phones and tablets; DECISIONS M3.1-a…f; SECURITY; ROADMAP
+
+**Changes**
+
+- `MOBILE_QUERY` = `(pointer: coarse) and (max-width: 600px)`, checked when the demo opens and kept until it closes (M3.1-a); the frame or the card is chosen again only while idle.
+- Poster card `.mcard` with an "Open demo" button instead of the frame. The overlay is a `<dialog>` opened with `showModal()` (top layer, page inert), named "<app name> demo", with its own viewport, system-UI layer, loading ring and card, and a "Close demo" button that gets initial focus. The iframe is created directly inside the overlay viewport and never moved.
+- `stop()`, the close button, Esc (`cancel`) and a `close` from elsewhere all end once with reason `user`, close the overlay, unlock scroll and return focus to Open demo (M3.1-d). `autoplay="visible"` never opens the overlay (M3.1-b); "Demo ended" and error cards show inside it (M3.1-c).
+- Scroll lock (M3.1-e): `overflow: hidden` and `overflow-anchor: none` (`!important`) on `<html>` and `<body>`, counted across players, page's own inline values and priorities restored exactly on the last close and on disconnect. The E2E had found the page moving 40 → 51 px while the app loaded: the name arriving in the card moved the Open demo button and scroll anchoring followed it; the card now keeps room for the name, and anchoring is off while locked.
+- E2E scroll check (M3.1-f): real touch drag (Chromium, CDP) or wheel (Firefox); WebKit checks styles and position only.
+- **Found at re-verification (2026-12-07):** the overlay's second `.viewport` and `.card` made 9 desktop tests × 3 browsers fail on Playwright strict mode (`locator('.card')` resolved to 2 elements). Product behaviour was fine; the 6 selectors in `player.spec.ts` are now scoped to `.screen`.
+
+**Tests and results (2026-12-07, Windows, Playwright emulation)**
+
+| Check                                              | Result                                                                                                                                                                                                                                                    |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Player unit tests                                  | 88/88 (70 existing unchanged + 18 new)                                                                                                                                                                                                                    |
+| Player typecheck, lint, format                     | ✔                                                                                                                                                                                                                                                         |
+| Size                                               | player.js 14.68 kB gz of 40 kB                                                                                                                                                                                                                            |
+| Player E2E (desktop + visual + mobile, 3 browsers) | 104 passed, 36 skipped (visual in Firefox/WebKit, by design), 4 failed on first run, all 4 passed on rerun (timing under load: 5 agents building in parallel; the haptics "shaking" class lives 200 ms). Before the selector fix: 27 strict-mode failures |
+| Expo Mobile mode E2E                               | 3/3                                                                                                                                                                                                                                                       |
+| Flutter Mobile mode E2E                            | 2/3 first run (WebKit app load > 15 s under load), WebKit rerun ✔                                                                                                                                                                                         |
+| Runtime E2E (regression)                           | 53/54; the one failure, WebKit `system.reset deletes the session’s databases…`, is flaky (2/3 in an isolated repeat) and pre-existing: `packages/runtime` is unchanged and this suite doesn't load the player. Recorded as an open test-stability issue   |
+
+**Security:** see SECURITY.md 2026-12-05 (M3.1): no new input, no network or postMessage change; the player now writes inline `overflow`/`overflow-anchor` on the host's `<html>`/`<body>` while open and restores them exactly. Residual: a host script changing its own inline `overflow` while the overlay is open gets the pre-open value back on close; page scripts can still scroll a locked page.
+
+**Remaining limitations:** Playwright emulation on Windows only, no real iPhone/iPad/Android (D9); no status bar in the overlay (location and reduced-motion vibration icons not shown there); the floating close button can cover the app's top-right corner; older iOS Safari may ignore `overflow: hidden` for touch scrolling (untested); several E2E tests are timing-sensitive under heavy CPU load (rerun passes).
+
+---
+
 ## M2.6: `fixtures/flutter-basic` + Flutter E2E in `e2e.yml` (2026-12-03)
 
 **Status:** ☑ approved 2026-12-04 with M2.6-a…d (M2.6-e decided by the user: Loads is an expected failure in Firefox). Committed on its own. Milestone 2 complete.
