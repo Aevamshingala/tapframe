@@ -34,19 +34,19 @@ runtime origin must differ from the page's origin (`same-origin-runtime` error o
 
 ### Attributes
 
-| Attribute        | Values                                                            | Default                              |
-| ---------------- | ----------------------------------------------------------------- | ------------------------------------ |
-| `src`            | URL of the `.tapframe` file                                       | required                             |
-| `device`         | device preset key, or `none` for no frame                         | the manifest's, then `pixel-8`       |
-| `color`          | `black`, `silver`, `blue`                                         | `black`                              |
-| `autoplay`       | `visible`, `click`, `off`                                         | `click`                              |
-| `controls`       | comma list of `restart`, `back`, `rotate`, `device`, `fullscreen` | `restart,back`                       |
-| `poster`         | image URL                                                         | generic phone screen                 |
-| `scale`          | `fit` or a number                                                 | `fit`                                |
-| `theme`          | `light`, `dark`, `auto`                                           | `auto`                               |
-| `nav`            | `gesture`, `three-button` (Android look)                          | `gesture`                            |
-| `start-path`     | route to open                                                     | the manifest's `startPath`           |
-| `runtime-origin` | URL                                                               | `https://run.tapframe.dev` (Phase 2) |
+| Attribute        | Values                                                            | Default                                              |
+| ---------------- | ----------------------------------------------------------------- | ---------------------------------------------------- |
+| `src`            | URL of the `.tapframe` file                                       | required                                             |
+| `device`         | device preset key, or `none` for no frame                         | the manifest's, then `pixel-8`                       |
+| `color`          | `black`, `silver`, `blue`                                         | `black`                                              |
+| `autoplay`       | `visible`, `click`, `off`                                         | `click`                                              |
+| `controls`       | comma list of `restart`, `back`, `rotate`, `device`, `fullscreen` | `restart,back`                                       |
+| `poster`         | image URL                                                         | generic phone screen                                 |
+| `scale`          | `fit` or a number                                                 | `fit`                                                |
+| `theme`          | `light`, `dark`, `auto`                                           | `auto`                                               |
+| `nav`            | `gesture`, `three-button` (Android look)                          | `gesture`                                            |
+| `start-path`     | route to open                                                     | the manifest's `startPath`                           |
+| `runtime-origin` | URL                                                               | `https://run.tapframe.dev` (not live: always set it) |
 
 ### JavaScript API
 

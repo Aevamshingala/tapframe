@@ -6,6 +6,20 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## Developer guide (user-facing) and Phase-wording cleanup (2026-12-08)
+
+**Status:** ☑ done, committed with the user's approval.
+
+**Requirement:** user request: detailed docs for developers who use Tapframe, with summaries and code snippets; remove every mention of the second (business) phase.
+
+**Files:** `docs/guide/` (index, introduction, project status, quick start, concepts, guides incl. new `shims.md`, `react.md`, `deployment.md`, `troubleshooting.md`; `security.md`; `reference/error-codes.md`, `reference/glossary.md`); spec, `docs/{ANALYSIS,ARCHITECTURE,DECISIONS,PROGRESS,SECURITY}.md`, `packages/player/{README.md,src/element.ts,src/lib/attributes.ts}`, `packages/runtime/README.md`.
+
+**Tests and results:** every relative link and anchor in `docs/guide` resolves; `format:check` clean; lint 13/13; player unit 88/88.
+
+**Remaining limitations:** contributor internals pages not written (listed in `docs/guide/WORK-STATUS.md`).
+
+---
+
 ## M3.6: READMEs, local quick start, npm publish prep (2026-12-08)
 
 **Status:** ☑ done in speed mode. Written by a subagent in a worktree (left uncommitted), applied to main and verified.
@@ -556,7 +570,7 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 **Security:** SEC-C33 (see SECURITY.md). Servers are loopback only, read only, serve nothing outside their folders.
 
-**Remaining limitations:** the E2E isn't part of `pnpm test` (like the runtime and player E2E, run with `pnpm --filter tapframe e2e` after `pnpm build`); preview doesn't rebuild on file changes; HTTPS / real hostnames (Phase 2) not covered; real Safari/iOS untested; `--port` moves both servers (runtime = `--port + 1`), so the runtime port can't be set on its own in `preview`.
+**Remaining limitations:** the E2E isn't part of `pnpm test` (like the runtime and player E2E, run with `pnpm --filter tapframe e2e` after `pnpm build`); preview doesn't rebuild on file changes; HTTPS / real hostnames (not built yet) not covered; real Safari/iOS untested; `--port` moves both servers (runtime = `--port + 1`), so the runtime port can't be set on its own in `preview`.
 
 **Approval:** approved by the user 2026-11-26 with M1.11-a…d. Before the commit: port-clash errors now name the server (`Port 4281 (the runtime origin, --port + 1) is already in use.`), with a test for the runtime-port case.
 
@@ -780,7 +794,7 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 **Status:** ☑ approved 2026-11-23, with decisions M1.5-a, M1.5-b and M1.5-h implemented (see "Approval decisions" below).
 
-**Requirement:** Spec › Player package (element, attributes, JavaScript API, lifecycle, acting out bridge messages, status and bottom bars, scaling, controls, styling hooks, error codes), ESM + IIFE builds, `size-limit` entry. ROADMAP acceptance: unit tests for scaling math, attribute parsing, state machine, clock `HH:MM`, wrong source/origin rejected, same-origin runtime refused; the sample file plays in the playground; ≤ 40 KB gz. The user's instructions: follow the spec and roadmap strictly, no unnecessary dependencies, features or architecture changes; modular, lightweight, secure, thoroughly tested. Out of scope by ROADMAP: phone/tablet overlay (M3.1), visual tests (M1.13), analytics forwarding (Phase 2).
+**Requirement:** Spec › Player package (element, attributes, JavaScript API, lifecycle, acting out bridge messages, status and bottom bars, scaling, controls, styling hooks, error codes), ESM + IIFE builds, `size-limit` entry. ROADMAP acceptance: unit tests for scaling math, attribute parsing, state machine, clock `HH:MM`, wrong source/origin rejected, same-origin runtime refused; the sample file plays in the playground; ≤ 40 KB gz. The user's instructions: follow the spec and roadmap strictly, no unnecessary dependencies, features or architecture changes; modular, lightweight, secure, thoroughly tested. Out of scope by ROADMAP: phone/tablet overlay (M3.1), visual tests (M1.13), analytics forwarding (not built yet).
 
 **Before M1.5:** M1.3 and M1.4 committed separately (`053fcf2`, `2cf0949`), each state built and tested on its own first; clean tree, no stashes, no CRLF, no build output in git.
 
@@ -790,7 +804,7 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 **Changes made:**
 
-- **Element:** shadow DOM with stage, frame SVG, screen (status bar with `HH:MM` clock ticking on the minute, signal/wifi/battery, location and vibration icons; viewport; bottom bar pill), poster with play button and progress ring, error/ended card, controls. Attributes: `src`, `device`, `color`, `autoplay` (visible via IntersectionObserver at 30 %, click, off), `controls`, `poster`, `scale`, `theme`, `start-path`, `runtime-origin` (`api-origin` is Phase 2: hosted ids show `unsupported-src`).
+- **Element:** shadow DOM with stage, frame SVG, screen (status bar with `HH:MM` clock ticking on the minute, signal/wifi/battery, location and vibration icons; viewport; bottom bar pill), poster with play button and progress ring, error/ended card, controls. Attributes: `src`, `device`, `color`, `autoplay` (visible via IntersectionObserver at 30 %, click, off), `controls`, `poster`, `scale`, `theme`, `start-path`, `runtime-origin` (`api-origin` is later: hosted ids show `unsupported-src`).
 - **Lifecycle:** fetch with streamed progress (50 MB limit by header and by bytes) → iframe created on play with the exact sandbox, never moved → `runtime.ready` (10 s) → `runtime.load` with a copy of the file and a new random session id, posted only to the runtime origin → `runtime.loaded` (20 s) → manifest applied (device, status bar colours, name) → `ready` + `start`. Session timer from `session.maxMinutes` ("Demo ended · Restart", `end` reason `timeout`), `__testSessionMs` for local runtimes only.
 - **API:** `ready`, `start()`, `restart()` (`system.reset`, wait 3 s for `runtime.ready`, else a new iframe; then a new session), `stop()` (`end` reason `user`), `navigate()`, `setDevice()`, `state`; events `ready`, `start`, `screen`, `end`, `error`.
 - **Acting out:** haptics shake the stage 200 ms (reduced motion → vibration icon 600 ms); notification banner (look-specific, 4 s, tap to dismiss); share sheet (Copy link / Close); purchase sheet (spinner 1 s, check, `purchased`); biometric dialog (fingerprint for Android, face for iOS); camera shutter flash 150 ms then `{ ok: true }`; toast 2.5 s; location icon; `app.started`/`app.route` → `screen`.
@@ -851,7 +865,7 @@ E2E coverage: the sample file plays in `apps/playground`; poster → ready/start
 
 **Requirement:** Spec › Runtime origin › Client script (all 10 responsibilities; Flutter pointer conversion stays M2.5), `size-limit` entry (≤ 15 KB gz). ROADMAP acceptance: jsdom unit tests for the global API, storage isolation, vibrate, route messages, exclude handling, player commands, look-font aliases (7 names, never `system-ui`/`sans-serif`); smoke test in the sample app. Plus the user's decisions from the M1.3 approval:
 
-- **SEC-R1:** session-level isolation for IndexedDB and cookies; names are not a security boundary on a shared origin; if one demo's JS can't be kept out of another's storage, document it and keep sensitive data off the shared origin; per-project origins before Phase 2.
+- **SEC-R1:** session-level isolation for IndexedDB and cookies; names are not a security boundary on a shared origin; if one demo's JS can't be kept out of another's storage, document it and keep sensitive data off the shared origin; per-project origins before publishing.
 - **SEC-R3:** `tapframe build` removes Authorization, Cookie, API-key and Set-Cookie headers before packaging; detects potential secrets across URLs, headers and request/response bodies; warns without showing values.
 - Keep the Windows WebKit limitation documented; no real Safari claims; automated security tests for both; existing tests keep passing; no work outside the agreed scope.
 
@@ -907,7 +921,7 @@ E2E coverage: the sample file plays in `apps/playground`; poster → ready/start
 
 **Remaining issues / limitations:**
 
-- **SEC-R1 residual (accepted for Phase 1):** a demo that deliberately bypasses client.js can still reach another **open** demo's data on the shared origin. Real protection needs one origin per project before Phase 2 hosting.
+- **SEC-R1 residual (accepted for Phase 1):** a demo that deliberately bypasses client.js can still reach another **open** demo's data on the shared origin. Real protection needs one origin per project before hosted deployment.
 - **SEC-R3 residual:** detection is pattern-based (unknown token formats and personal data like names or emails aren't flagged); warnings don't fail the build. The CLI prints them in M1.10 (exit 2 for `invalid-seed`); `tapframe record` and docs in M3.
 - **SEC-R10 unchanged:** Playwright's WebKit on Windows ignores `credentials: 'omit'`; the test stays an expected failure.
 - **Real Safari/iOS untested (D9).** WebKit results here are Playwright WebKit on Windows only and are not a Safari compatibility claim.
@@ -965,7 +979,7 @@ Mutation checks: (1) with `credentials: 'include'` in the worker the live test f
 
 **Remaining issues:**
 
-- Security decisions needed: SEC-R1 (isolate `indexedDB`/`document.cookie` per session in client.js, and per-tenant origins in Phase 2) and SEC-R3 (strip secrets from HAR/storage seed at build time).
+- Security decisions needed: SEC-R1 (isolate `indexedDB`/`document.cookie` per session in client.js, and per-tenant origins later) and SEC-R3 (strip secrets from HAR/storage seed at build time).
 - `/__tapframe/client.js`, fonts and samples aren't in the runtime build yet (M1.4 and later); the smoke app doesn't load client.js.
 - size-limit runs locally; CI wiring is M1.6.
 - Real Safari/iOS untested (D9).
@@ -1142,7 +1156,7 @@ Spec: "CI is green, the schema tests pass, and the spike results are written dow
 **Remaining issues:**
 
 - Approve the explicit-claim change to Session flow step 2 (needed by M1.3).
-- Untested: real Safari macOS/iOS (D9), desktop Firefox outside Playwright, real private-mode windows, HTTPS domains (Phase 2).
+- Untested: real Safari macOS/iOS (D9), desktop Firefox outside Playwright, real private-mode windows, HTTPS domains (not built yet).
 - Playwright for E2E: version 1.65.1 used here; it will be pinned in the workspace in M1.13.
 
 **Approval:** ☑ accepted with Milestone 0 (2026-11-20)
@@ -1273,7 +1287,7 @@ Spec: "CI is green, the schema tests pass, and the spike results are written dow
 - ESLint 10 flat config + typescript-eslint + eslint-config-prettier; Prettier (single quotes, width 100, LF); the spec file is excluded from formatting.
 - Pre-commit hook: simple-git-hooks → lint-staged.
 - All packages `private: true`, `engines.node >=20`. The root (dev tooling only) uses `>=20.19`, which ESLint 10 requires.
-- Not created (scope rules): `apps/dashboard`, `wordpress/` (Phase 2), `apps/docs` ("later").
+- Not created (scope rules): `apps/dashboard`, `wordpress/` (not built yet), `apps/docs` ("later").
 
 **Dependencies added (root dev only)**
 

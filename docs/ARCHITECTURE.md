@@ -40,7 +40,7 @@ Rules:
 - `schema` has no internal dependencies. Every package takes contract types from it, so nothing is redefined anywhere else.
 - `bridge-client` depends only on the `window.__tapframe` global contract (types from `schema`, erased at build time).
 - `player` and `runtime` ship zero runtime dependencies besides fflate (runtime) and whatever validation fits the budget.
-- The CLI reaches build artifacts of other packages through a build-time copy into `packages/cli/assets/` (`rn-shims/`, `dart-shims/`, `runtime-preview/`), never through runtime imports. This keeps Phase 2's single-binary option open.
+- The CLI reaches build artifacts of other packages through a build-time copy into `packages/cli/assets/` (`rn-shims/`, `dart-shims/`, `runtime-preview/`), never through runtime imports. This keeps the single-binary option open.
 
 ## 3. Key flows
 

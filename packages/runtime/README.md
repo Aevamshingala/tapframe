@@ -9,7 +9,8 @@ serves the unpacked `.tapframe` files from Cache Storage and generates `/__tapfr
 
 - Phase 1: the CLI copies `dist/` into its `assets/runtime/` and serves it with `tapframe preview`
   (port 4281) or `tapframe serve-runtime`, with the headers from spec › Runtime origin › Hosting.
-- Phase 2: deployed to `https://run.tapframe.dev`.
+- Hosted: deploy `dist/` to its own domain (see `docs/guide/guides/deployment.md`) and point the
+  player's `runtime-origin` at it. The default, `https://run.tapframe.dev`, isn't live.
 
 ```sh
 pnpm --filter @tapframe/runtime build   # dist/

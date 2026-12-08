@@ -84,7 +84,7 @@ export function isLocalOrigin(origin: string): boolean {
 export type Source =
   { kind: 'url'; url: string } | { kind: 'hosted'; id: string } | { kind: 'invalid' };
 
-/** `src` → a URL resolved against the page, or a hosted id (Phase 2). */
+/** `src` → a URL resolved against the page, or a hosted id (not built yet). */
 export function parseSrc(v: string | null, baseURI: string): Source {
   const s = v?.trim() ?? '';
   if (s === '') return { kind: 'invalid' };

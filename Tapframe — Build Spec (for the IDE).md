@@ -8,7 +8,7 @@ This spec is the single source of truth for building Tapframe. Give it to the co
 
 **Goal.** A developer runs one command on their Expo or Flutter project and gets one `.tapframe` file. Any website shows that app live inside a phone frame with one `<script>` tag and one `<tap-frame>` tag. Everything runs in the visitor's browser; there are no app servers.
 
-**Two phases.** Phase 1 builds the heart of the product and proves it works end to end on a developer's own machine. Nothing is deployed, published or sold in Phase 1. Phase 2 turns it into a business and starts only after Phase 1's final acceptance check passes.
+**Scope.** Phase 1 builds the heart of the product and proves it works end to end on a developer's own machine. The business features listed under "Later" start only after Phase 1's final acceptance check passes.
 
 **Phase 1: Core (build now)**
 
@@ -22,14 +22,14 @@ This spec is the single source of truth for building Tapframe. Give it to the co
 - Fixture apps, unit tests and end-to-end tests
 - Used inside the monorepo and linked locally; nothing published
 
-**Phase 2: Business (do not build until told to)**
+**Later: Business (do not build until told to)**
 
 - Publishing to npm, pub.dev, Homebrew and Scoop; standalone CLI binaries
 - Deploying the runtime to `run.tapframe.dev` and the player to `cdn.tapframe.dev`
 - Hosted product: dashboard, API, `tapframe publish` and `tapframe login`, hosted demo ids, allowed domains, analytics, billing, branding badge
 - WordPress plugin, landing page, launch
 
-Phase 2 sections stay in this spec for reference so Phase 1 code doesn't block them, but no Phase 2 code is written in Phase 1.
+Sections marked "not built yet" stay in this spec for reference so Phase 1 code doesn't block them, but none of that code is written in Phase 1.
 
 **Out of scope entirely: never build these unless the spec is changed**
 
@@ -38,7 +38,7 @@ Phase 2 sections stay in this spec for reference so Phase 1 code doesn't block t
 - Converting `.apk` or `.ipa` files
 - Server-side rendering of apps; any server that runs app code
 - Platform.OS patching in React Native (parked)
-- Compose Multiplatform and Unity adapters (after Phase 2)
+- Compose Multiplatform and Unity adapters (later)
 
 **Rules for the AI assistant**
 
@@ -78,7 +78,7 @@ The host page only draws the phone and relays messages. All app code runs inside
 | Player | Host page | Phase 1: Milestone 1 |
 | Runtime (runtime.js, sw.js) | Runtime origin iframe (local preview server in Phase 1) | Phase 1: Milestone 1 |
 | Client script | App frame, before app code | Phase 1: Milestone 1 |
-| Hosted API + dashboard | Vercel + Supabase | Phase 2 |
+| Hosted API + dashboard | Vercel + Supabase | later |
 
 ## Tech stack and repo layout
 
@@ -101,10 +101,10 @@ One pnpm + Turborepo monorepo holds every package. TypeScript strict mode everyw
 | Process spawning | execa | Runs `npx expo` and `flutter` |
 | CLI framework | citty | Chosen in Milestone 0; don't mix |
 | Terminal output | picocolors + a tiny spinner | No heavy UI libraries |
-| Standalone binaries | `bun build --compile` | macOS arm64/x64, Linux x64/arm64, Windows x64 (Phase 2) |
+| Standalone binaries | `bun build --compile` | macOS arm64/x64, Linux x64/arm64, Windows x64 (not built yet) |
 | Versioning | Changesets | One changeset per user-visible change |
-| Dashboard (Phase 2) | Next.js App Router on Vercel, Supabase (Auth, Postgres, Storage, Edge Functions) |  |
-| Runtime + CDN hosting | Cloudflare Pages (`run.tapframe.dev`, `cdn.tapframe.dev`) | Static only (Phase 2) |
+| Dashboard (not built yet) | Next.js App Router on Vercel, Supabase (Auth, Postgres, Storage, Edge Functions) |  |
+| Runtime + CDN hosting | Cloudflare Pages (`run.tapframe.dev`, `cdn.tapframe.dev`) | Static only (not built yet) |
 
 **Repo layout**
 
@@ -129,18 +129,18 @@ tapframe/
 ├── apps/
 │   ├── docs/                # docs site (later)
 │   ├── playground/          # local test page for the player
-│   └── dashboard/           # hosted product (Phase 2)
+│   └── dashboard/           # hosted product (not built yet)
 ├── fixtures/
 │   ├── expo-basic/          # Expo app using every shimmed module
 │   ├── flutter-basic/       # Flutter app using every shimmed plugin
 │   └── next-basic/          # Next.js App Router page for @tapframe/react (Milestone 3)
-├── wordpress/tapframe/      # WordPress plugin (Phase 2)
+├── wordpress/tapframe/      # WordPress plugin (not built yet)
 ├── turbo.json
 ├── pnpm-workspace.yaml
 └── tsconfig.base.json
 ```
 
-**npm names** (confirm each name is free on npm and pub.dev before Phase 2)
+**npm names** (confirm each name is free on npm and pub.dev before publishing)
 
 | Folder | Published name |
 | --- | --- |
@@ -153,7 +153,7 @@ tapframe/
 | `packages/bridge-client` | `@tapframe/bridge-client` |
 | `packages/player` | `@tapframe/player` |
 | `packages/react` | `@tapframe/react` |
-| `packages/runtime` | not published; deployed to `run.tapframe.dev` in Phase 2 |
+| `packages/runtime` | not published; deployed to `run.tapframe.dev` later |
 | `dart/tapframe_shims` | not published on its own; shipped inside the CLI as `assets/dart-shims/` (see Release › pub.dev) |
 | `dart/tapframe_flutter` | `tapframe_flutter` (pub.dev) |
 
@@ -714,7 +714,7 @@ Tapframe itself needs Flutter 3.22 or newer (toolchain check), so a shim's lower
 
 ## Runtime origin
 
-`packages/runtime` is a static site: served locally in Phase 1 and deployed to `run.tapframe.dev` in Phase 2. It is the only place apps execute: a sandboxed iframe on our own origin, so an app can never touch the host page. It has four files: `runtime.html`, `runtime.js`, `sw.js` and `client.js`, plus static assets: look fonts under `/__tapframe/fonts/` (Roboto, Inter) and the default sample photo at `/__tapframe/samples/photo.jpg`. The service worker also generates `/__tapframe/session.js` on the fly.
+`packages/runtime` is a static site: served locally in Phase 1 and deployed to `run.tapframe.dev` later. It is the only place apps execute: a sandboxed iframe on our own origin, so an app can never touch the host page. It has four files: `runtime.html`, `runtime.js`, `sw.js` and `client.js`, plus static assets: look fonts under `/__tapframe/fonts/` (Roboto, Inter) and the default sample photo at `/__tapframe/samples/photo.jpg`. The service worker also generates `/__tapframe/session.js` on the fly.
 
 ### Why a separate origin
 
@@ -722,9 +722,9 @@ The iframe needs `allow-same-origin` so the service worker and Cache Storage wor
 
 ### Hosting
 
-- **Phase 1:** served locally. `tapframe preview` serves it at `http://localhost:4281` while the playground is on `:4280`; `tapframe serve-runtime` serves it alone for testing on your own local site. The player's `runtime-origin` attribute points at it, e.g. `runtime-origin="http://localhost:4281"`. The CLI ships the runtime files and the playground page in its own `assets/`. The local servers listen on the loopback addresses only (127.0.0.1 and ::1; no option to expose them on the network in Phase 1), answer only GET and HEAD, serve only files inside their folder (plus the one demo file), and send `X-Content-Type-Options: nosniff`. Every file is `Cache-Control: no-cache` with an ETag, because Phase 1 runtime URLs carry no version; longer caching waits for versioned URLs in Phase 2 hosting. Usage problems (a taken port, a missing or invalid `--file`) exit 2 with a fix; missing CLI files exit 10.
-- **Phase 2 (don't build yet):** Cloudflare Pages project `tapframe-runtime` at `https://run.tapframe.dev`, which becomes the player's default `runtime-origin`.
-- `_headers` (Phase 2) and the local servers (Phase 1) set the same headers: `runtime.html` gets `Content-Security-Policy: frame-ancestors *` and no `X-Frame-Options` (the page itself also carries a meta CSP: `default-src 'none'; script-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'`, where `frame-src 'self'` is for the new-tab shell's runtime frame); `sw.js` gets `Cache-Control: no-cache`; everything else is cached by version.
+- **Phase 1:** served locally. `tapframe preview` serves it at `http://localhost:4281` while the playground is on `:4280`; `tapframe serve-runtime` serves it alone for testing on your own local site. The player's `runtime-origin` attribute points at it, e.g. `runtime-origin="http://localhost:4281"`. The CLI ships the runtime files and the playground page in its own `assets/`. The local servers listen on the loopback addresses only (127.0.0.1 and ::1; no option to expose them on the network in Phase 1), answer only GET and HEAD, serve only files inside their folder (plus the one demo file), and send `X-Content-Type-Options: nosniff`. Every file is `Cache-Control: no-cache` with an ETag, because Phase 1 runtime URLs carry no version; longer caching waits for versioned URLs in hosted deployment. Usage problems (a taken port, a missing or invalid `--file`) exit 2 with a fix; missing CLI files exit 10.
+- **Hosted (not built yet):** Cloudflare Pages project `tapframe-runtime` at `https://run.tapframe.dev`, which becomes the player's default `runtime-origin`.
+- `_headers` (hosted) and the local servers (Phase 1) set the same headers: `runtime.html` gets `Content-Security-Policy: frame-ancestors *` and no `X-Frame-Options` (the page itself also carries a meta CSP: `default-src 'none'; script-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'`, where `frame-src 'self'` is for the new-tab shell's runtime frame); `sw.js` gets `Cache-Control: no-cache`; everything else is cached by version.
 
 ### Session flow
 
@@ -775,7 +775,7 @@ Injected by the CLI as the first scripts in `app/index.html`, in this order: `<s
 Responsibilities:
 
 1. **Global API.** `window.__tapframe = { isDemo: true, manifest, send(type, payload): Promise<reply>, on(type, fn) }` (frozen, non-writable). `send` posts an envelope to `window.parent` (the player, or the tab shell in the new-tab fallback; never `window.opener`), with `targetOrigin` = `__tapframe_boot.playerOrigin`. Requests that have a reply (`share.open`, `purchase.sheet`, `biometric.prompt`, `camera.capture`) resolve on the matching reply or after 60 s with the timeout value; all other messages resolve at once. Incoming messages are accepted only from that window, at that origin, and only `system.*` requests or replies; `on(type, fn)` returns an unsubscribe function.
-2. **Storage isolation (SEC-R1).** Replace `window.localStorage` and `window.sessionStorage` with in-memory `Storage` implementations (via `Object.defineProperty` on `window`), seeded from `__tapframe_boot.storage.localStorage` if present. Replace the `cookie` accessor on `Document.prototype` with an in-memory jar (expiry honoured, no path/domain scoping) and remove `window.cookieStore`, so the real cookie jar is never written. IndexedDB keeps working: `IDBFactory.prototype.open`/`deleteDatabase`/`databases` add or filter the prefix `tapframe:<sessionId>:` and `IDBDatabase#name` hides it. On `pagehide` (not persisted) and before `system.reset`, client.js closes its connections and deletes the session's databases, and posts `session.ended` to the worker, which also deletes them (a page being torn down can drop its own requests). **This is not a security boundary.** All demos share the runtime origin, so a demo that deliberately bypasses client.js (another frame via `parent.frames`, a worker, a popup) can read another open demo's data. It keeps demos from colliding and leaves no app data on the shared origin after a session; it doesn't protect against a malicious demo. Phase 2 hosting needs one origin per project (SECURITY.md SEC-R1).
+2. **Storage isolation (SEC-R1).** Replace `window.localStorage` and `window.sessionStorage` with in-memory `Storage` implementations (via `Object.defineProperty` on `window`), seeded from `__tapframe_boot.storage.localStorage` if present. Replace the `cookie` accessor on `Document.prototype` with an in-memory jar (expiry honoured, no path/domain scoping) and remove `window.cookieStore`, so the real cookie jar is never written. IndexedDB keeps working: `IDBFactory.prototype.open`/`deleteDatabase`/`databases` add or filter the prefix `tapframe:<sessionId>:` and `IDBDatabase#name` hides it. On `pagehide` (not persisted) and before `system.reset`, client.js closes its connections and deletes the session's databases, and posts `session.ended` to the worker, which also deletes them (a page being torn down can drop its own requests). **This is not a security boundary.** All demos share the runtime origin, so a demo that deliberately bypasses client.js (another frame via `parent.frames`, a worker, a popup) can read another open demo's data. It keeps demos from colliding and leaves no app data on the shared origin after a session; it doesn't protect against a malicious demo. Hosted deployment needs one origin per project (SECURITY.md SEC-R1).
 3. **Vibration.** Replace `navigator.vibrate` with a function that sends `haptics.impact` (`medium`) and returns true.
 4. **Routes.** Wrap `history.pushState`, `history.replaceState` and listen to `popstate`. Send `app.route` with the path minus the `/app` prefix and with `__s` removed from the query, only when it changed. Send `app.started` `{ path, appBootMs }` once, on the window `load` event.
 5. **Excluded routes.** A path matches an `manifest.exclude` entry when `path === entry` or `path` starts with `entry + '/'` (no wildcards in Phase 1). On a match, call `history.back()` and send `toast.show` with "Not available in this demo". Every match goes back, but the toast shows once per path within 1 s: one Flutter navigation hits the same excluded path twice (its Navigator 1 history writes the new route with `replaceState`, then with `pushState` after the first back), DECISIONS M2.6-b.
@@ -795,7 +795,7 @@ Responsibilities:
 ### Builds
 
 - ESM for `@tapframe/player` (importing it defines the element).
-- IIFE `player.js`; in Phase 2 it's also served from the CDN at `https://cdn.tapframe.dev/player@1/player.js` (latest 1.x) and `player@1.2.3/player.js` (pinned).
+- IIFE `player.js`; later it's also served from the CDN at `https://cdn.tapframe.dev/player@1/player.js` (latest 1.x) and `player@1.2.3/player.js` (pinned).
 - Define guard: `if (!customElements.get('tap-frame')) customElements.define('tap-frame', TapframeElement)`.
 - Both builds bundle `@tapframe/devices` (presets and frame drawings), so the player has no runtime dependencies. Message payloads are checked by hand-written validators (a unit test proves they agree with `@tapframe/schema`), so zod isn't bundled.
 
@@ -803,7 +803,7 @@ Responsibilities:
 
 | Attribute | Values | Default |
 | --- | --- | --- |
-| `src` | URL (relative to the page) or hosted id matching `^tf_[A-Za-z0-9]+$` (Phase 2) | required |
+| `src` | URL (relative to the page) or hosted id matching `^tf_[A-Za-z0-9]+$` (not built yet) | required |
 | `device` | key from `devices.json`, or `none` for no frame | manifest device, then `pixel-8` |
 | `color` | `black`, `silver`, `blue` | `black` |
 | `autoplay` | `visible`, `click`, `off` | `click` |
@@ -814,7 +814,7 @@ Responsibilities:
 | `nav` | `gesture`, `three-button` (Android look only) | `gesture` |
 | `start-path` | route to open | manifest `startPath` |
 | `runtime-origin` | URL | `https://run.tapframe.dev` (set it to your local runtime in Phase 1) |
-| `api-origin` | URL for hosted ids (Phase 2) | `https://api.tapframe.dev` |
+| `api-origin` | URL for hosted ids (not built yet) | `https://api.tapframe.dev` |
 
 ### JavaScript API
 
@@ -833,7 +833,7 @@ Events are `CustomEvent`s on the element: `ready`, `start`, `screen` (`detail.pa
 ### Lifecycle
 
 1. **connectedCallback.** Attach an open shadow root and render: the stage, the frame SVG, the screen area (status bar, viewport, bottom bar), the poster with a play button, and the controls row. Nothing is fetched yet.
-2. **Resolve src.** A hosted id calls `GET {api-origin}/v1/demos/{id}` (Phase 2; in Phase 1 the player shows the error card with code `unsupported-src` for hosted ids), which returns `{ fileUrl, posterUrl, device, name }`. Otherwise resolve the URL against `document.baseURI`.
+2. **Resolve src.** A hosted id calls `GET {api-origin}/v1/demos/{id}` (not built yet; in Phase 1 the player shows the error card with code `unsupported-src` for hosted ids), which returns `{ fileUrl, posterUrl, device, name }`. Otherwise resolve the URL against `document.baseURI`.
 3. **Autoplay.** `visible` uses an `IntersectionObserver` at 30% visibility; `click` waits for the play button; `off` waits for `start()`.
 4. **Load.** `fetch(src)` with a progress ring (read the body stream; total from `Content-Length` if present). Reject over 50 MB (`too-large`). Keep the `ArrayBuffer`.
 5. **Iframe.** Create it now (never earlier), with `title="Tapframe demo"` and the sandbox attributes from the Runtime origin section. Never move the iframe in the DOM once created (moving reloads it); rotate, device changes and fullscreen resize it in place. Size it to the device's viewport: width = device width; height = device height minus status bar minus bottom bar.
@@ -853,7 +853,7 @@ Events are `CustomEvent`s on the element: `ready`, `start`, `screen` (`detail.pa
 | `toast.show` | Toast near the bottom for 2.5 s |
 | `location.icon` | Show or hide a location icon in the status bar |
 | `app.route` | Dispatch `screen` |
-| `analytics.event` | Forward to hosted analytics when the demo is hosted (Phase 2); otherwise ignore |
+| `analytics.event` | Forward to hosted analytics when the demo is hosted (not built yet); otherwise ignore |
 
 Sheets, banners and dialogs are drawn by the player inside the screen area, over the iframe, so they look like system UI. Every string in them comes from the demo and is set as text, never as HTML. One sheet or dialog at a time: a new one dismisses the open one, which replies with its cancel value (`dismissed`, `cancelled`, `success: false`); tapping outside a sheet cancels it.
 
@@ -936,7 +936,7 @@ export type TapframeProps = {
 - Ships a JSX type declaration for `tap-frame` in `React.JSX.IntrinsicElements` (React 18.3 and 19 types). Peer dependency `react >=18`. ESM + CJS with a `'use client'` banner.
 - Test: renders in the Next.js App Router fixture page `fixtures/next-basic` with no hydration warnings, in `next dev` and `next start`, in 3 browsers.
 
-### WordPress plugin (Phase 2: don't build yet)
+### WordPress plugin (not built yet)
 
 Folder `wordpress/tapframe/`, PHP 7.4+, WordPress 6.0+.
 
@@ -946,7 +946,7 @@ Folder `wordpress/tapframe/`, PHP 7.4+, WordPress 6.0+.
 - **Settings page.** Default device, default autoplay, custom runtime origin (for self-hosters).
 - Later: submit to the wordpress.org plugin directory.
 
-## Hosted product (Phase 2: don't build yet)
+## Hosted product (not built yet)
 
 The hosted product stores demo files, resolves hosted ids for the player, enforces allowed domains and collects aggregate analytics. It never runs app code. Stack: Next.js App Router on Vercel (`app.tapframe.dev`) and Supabase (Auth, Postgres, Storage, Edge Functions at `api.tapframe.dev`).
 
@@ -1149,13 +1149,13 @@ The 3-second first-load goal is measured as: time from the play click to `app.st
 | --- | --- | --- |
 | `ci.yml` | every push and PR | install, lint, typecheck, unit tests, build packages, size-limit; runs on `ubuntu-latest` and `windows-latest` |
 | `e2e.yml` | PR and main | build `expo-basic` (Node; from Milestone 1), build `flutter-basic` (Flutter 3.50.1 via `subosito/flutter-action`; from Milestone 2), Playwright on 3 browsers |
-| `release.yml` | push to main | Changesets version PR; on merge, publish (Release section). Phase 2 only; not created in Phase 1 |
+| `release.yml` | push to main | Changesets version PR; on merge, publish (Release section). Not created yet |
 
-## Release and distribution (Phase 2: don't build yet)
+## Release and distribution (not built yet)
 
 **Phase 1: nothing is published.** All packages are used through pnpm workspaces inside the monorepo. To try the CLI on a real project (for example MommyColor), run `pnpm --filter tapframe build`, then `npm link` inside `packages/cli`, and use `tapframe` from the app's folder. To try the player on a local test site, serve `packages/player/dist/player.js` and run `tapframe serve-runtime`.
 
-**Phase 2:** one merge of the Changesets version PR publishes everything: npm packages, CLI binaries, Homebrew and Scoop manifests, pub.dev packages, the player on the CDN and the runtime.
+**Later:** one merge of the Changesets version PR publishes everything: npm packages, CLI binaries, Homebrew and Scoop manifests, pub.dev packages, the player on the CDN and the runtime.
 
 ### npm
 
@@ -1250,9 +1250,9 @@ Acceptance: `fixtures/flutter-basic` passes E2E in 3 browsers, including drag sc
 
 Acceptance (end of Phase 1): on a clean machine, following only the local quick start, someone can build an Expo app and a Flutter app (`examples/expo-sample` and `examples/flutter-sample`, replacing MommyColor and the D7 app: DECISIONS M3.7-a), and see both playing inside phone frames on a plain local HTML page, using `tapframe serve-runtime` as the runtime origin, with every shim behaving as specified.
 
-## Phase 2: Business (don't start until Phase 1 is accepted)
+## Later: Business (don't start until Phase 1 is accepted)
 
-Listed only so the order is clear. Each item gets its own detailed plan when Phase 2 begins.
+Listed only so the order is clear. Each item gets its own detailed plan when that work begins.
 
 1. **Release and hosting:** secure the Tapframe domain and package names; publish to npm, pub.dev, Homebrew and Scoop; standalone binaries (Spike 4); deploy the runtime to `run.tapframe.dev` and the player to `cdn.tapframe.dev`.
 2. **Hosted product:** Supabase schema, Edge Functions, dashboard, `tapframe login` and `publish`, hosted ids in the player, allowed domains, analytics, billing, branding badge.
@@ -1341,7 +1341,7 @@ These are the riskiest assumptions in the spec. Prove each one in a throwaway br
 
 ### Spike 3: Service worker in a cross-origin iframe (Milestone 0)
 
-- Register a worker from an iframe on `localhost:4281` embedded in a page on `localhost:4280`, then with two different local hostnames (for example localhost and 127.0.0.1); testing on real domains over HTTPS waits for Phase 2.
+- Register a worker from an iframe on `localhost:4281` embedded in a page on `localhost:4280`, then with two different local hostnames (for example localhost and 127.0.0.1); testing on real domains over HTTPS waits for later.
 - Test Chrome, Firefox, Safari (macOS and iOS) and each browser's private mode. Record where it fails.
 - Confirm `resultingClientId` and `clientId` mapping, Cache Storage writes of 20 MB, and that the iframe's `contentWindow` stays reachable after `location.replace`.
 - Build the "Open demo in a new tab" fallback and confirm it works where the iframe path fails.
@@ -1363,9 +1363,9 @@ These are the riskiest assumptions in the spec. Prove each one in a throwaway br
 
   **Required change (approved 2026-11-20; now in Session flow step 2):** if the page isn't controlled once `navigator.serviceWorker.ready` resolves, post `{ type: 'claim' }` to `registration.active`. The worker calls `clients.claim()`, which fires `controllerchange`. Only if that fails within ~1.5 s does the runtime reload once, and only after that does it report `sw-unavailable`. Without this step, every repeat visit fails in Firefox.
 
-  **Not tested:** real Safari on macOS and iOS (no Apple hardware, D9). Desktop Firefox outside Playwright (not installed; the repeat-visit failure may be specific to Playwright's Firefox build, but the claim step is harmless either way). Real private-browsing windows (Firefox has historically restricted service workers in private mode). HTTPS on real domains (Phase 2).
+  **Not tested:** real Safari on macOS and iOS (no Apple hardware, D9). Desktop Firefox outside Playwright (not installed; the repeat-visit failure may be specific to Playwright's Firefox build, but the claim step is harmless either way). Real private-browsing windows (Firefox has historically restricted service workers in private mode). HTTPS on real domains (not built yet).
 
-### Spike 4: Standalone CLI binary (Phase 2)
+### Spike 4: Standalone CLI binary (not built yet)
 
 - `bun build --compile` of a small CLI that spawns `npx` and `flutter`, reads embedded asset files, and writes a zip, on macOS, Windows and Linux.
 - Result: *not run yet*
@@ -1380,7 +1380,7 @@ These are the riskiest assumptions in the spec. Prove each one in a throwaway br
 
 Decisions and spec changes made on 2026-11-20 are logged in `docs/DECISIONS.md`.
 
-**Phase 2 (decide later)**
+**Decide later**
 
 - [ ] Secure the tapframe domain and confirm the npm, pub.dev and GitHub names are free
 - [ ] Billing provider for a business based in India: Razorpay, Lemon Squeezy or Paddle

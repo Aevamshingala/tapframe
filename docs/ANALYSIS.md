@@ -11,7 +11,7 @@ This document does not add requirements. Where the spec is silent or contradicts
 A developer runs `tapframe build` on an Expo or Flutter project and gets one `.tapframe` file (a zip). Any web page plays that app live inside a drawn phone frame using `<script>` + `<tap-frame src="…">`. All app code runs in the visitor's browser, in a sandboxed iframe on a separate "runtime origin", served by a service worker from the unpacked file. No server runs app code.
 
 **Phase 1 (the only phase in scope now):** everything runs on a developer's machine. Nothing is deployed, published, sold, or put behind an account.
-**Phase 2:** publishing, hosting, dashboard, billing, WordPress. Do not build. Phase 1 must only avoid blocking it.
+**Later:** publishing, hosting, dashboard, billing, WordPress. Do not build. Phase 1 must only avoid blocking it.
 
 ---
 
@@ -51,7 +51,7 @@ A developer runs `tapframe build` on an Expo or Flutter project and gets one `.t
 
 ### 2.4 Explicitly out of scope
 
-Streaming or cloud phones, emulators, WebRTC; native XML-view / UIKit apps; `.apk`/`.ipa` conversion; any server that runs app code; `Platform.OS` patching; Compose/Unity; and every Phase 2 item (publish/login, hosted ids, CDN/runtime deploy, dashboard, billing, WordPress, `release.yml`, binaries).
+Streaming or cloud phones, emulators, WebRTC; native XML-view / UIKit apps; `.apk`/`.ipa` conversion; any server that runs app code; `Platform.OS` patching; Compose/Unity; and every later item (publish/login, hosted ids, CDN/runtime deploy, dashboard, billing, WordPress, `release.yml`, binaries).
 
 ---
 
@@ -115,7 +115,7 @@ Checked on this machine (2026-11-20):
 | Node               | ≥ 20                       | 22.18.0                                             | OK                                                                                                                                                                         |
 | pnpm               | 9                          | **10.30.3**                                         | pnpm 10 blocks dependency install scripts by default (esbuild etc.); needs `onlyBuiltDependencies`. Decide: pin 9 via `packageManager` + corepack, or move the spec to 10. |
 | Flutter            | ≥ 3.22                     | 3.38.3 (Dart 3.10.1)                                | OK for M2                                                                                                                                                                  |
-| Bun                | Phase 2 only               | 1.3.4                                               | Not used in Phase 1                                                                                                                                                        |
+| Bun                | later only                 | 1.3.4                                               | Not used in Phase 1                                                                                                                                                        |
 | git                | —                          | 2.47.1, repo initialized, **no commits, no remote** | `ci.yml` needs a GitHub remote                                                                                                                                             |
 | gh CLI             | —                          | not installed                                       | Optional                                                                                                                                                                   |
 | macOS / iOS device | Spike 3 Safari, WebKit E2E | unknown                                             | Playwright WebKit runs on Windows, but real Safari and iOS checks need Apple hardware                                                                                      |

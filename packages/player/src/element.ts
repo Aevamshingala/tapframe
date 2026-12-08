@@ -257,7 +257,7 @@ export class TapframeElement extends HTMLElement {
       this.#origin = this.#checkRuntimeOrigin();
       const src = parseSrc(this.getAttribute('src'), document.baseURI);
       if (src.kind === 'hosted')
-        throw new PlayerError('unsupported-src', 'Hosted demos need Phase 2.');
+        throw new PlayerError('unsupported-src', "Hosted demos aren't available yet.");
       if (src.kind === 'invalid')
         throw new PlayerError('fetch-failed', 'The src attribute is missing or invalid.');
       if (!this.#buffer || this.#bufferUrl !== src.url) {
@@ -522,7 +522,7 @@ export class TapframeElement extends HTMLElement {
           }),
         );
         break;
-      // analytics.event: forwarded to hosted analytics in Phase 2; ignored here.
+      // analytics.event: forwarded to hosted analytics later; ignored here.
     }
   }
 
