@@ -12,6 +12,8 @@ export default defineConfig(
       '**/coverage/**',
       '**/.tapframe/**',
       'packages/cli/assets/**',
+      // Generated E2E projects and builds (gitignored), e.g. tapframe record's fixture copies.
+      '**/e2e/.out/**',
     ],
   },
   js.configs.recommended,

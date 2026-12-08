@@ -4,6 +4,7 @@ import type { Adapter } from '@tapframe/core';
 import { readAppInfo } from './app-info.js';
 import { build, type BuildDeps } from './build.js';
 import { detectProject } from './detect.js';
+import { devServerCommand } from './dev-server.js';
 import { scan } from './scan.js';
 import { checkToolchain } from './toolchain.js';
 
@@ -40,6 +41,7 @@ export {
 } from './build.js';
 export { applicationIdFrom, GRADLE_FILES, readAppInfo, type AppInfo } from './app-info.js';
 export { detectProject } from './detect.js';
+export { devServerCommand } from './dev-server.js';
 export { readPubspec, readYamlFile } from './pubspec.js';
 export { REGISTRY, requirementNote, type RegistryEntry, type ShimRequirement } from './registry.js';
 export {
@@ -83,6 +85,7 @@ export const flutterAdapter: Omit<Adapter, 'build' | 'id'> = {
   checkToolchain: (dir) => checkToolchain(dir),
   readAppInfo: (dir) => readAppInfo(dir),
   scan: (dir, config) => scan(dir, config),
+  devServer: (_dir, { port }) => devServerCommand(port),
 };
 
 /** The full adapter. `deps` holds the CLI's `assets/dart-shims/` and fonts folders. */

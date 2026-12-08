@@ -9,6 +9,7 @@ import {
   checkToolchain,
   createExpoAdapter,
   detectProject,
+  devServerCommand as expoDevServerCommand,
   readAppInfo,
   scan,
 } from '@tapframe/adapter-expo';
@@ -20,6 +21,7 @@ import {
   readDirFiles,
   removeWorkspace,
   type BuildOutput,
+  type DevServerCommand,
   type LoadedConfig,
   type ModuleReport,
   type PackInput,
@@ -58,6 +60,8 @@ export type BuildAdapter = {
   readAppInfo(dir: string): Promise<{ name: string; id: string; version: string }>;
   scan(dir: string, config?: Config): Promise<ModuleReport[]>;
   build: ReturnType<typeof createExpoAdapter>['build'];
+  /** `tapframe record`: the framework's web dev server (M3.2). */
+  devServer?(dir: string, opts: { port: number }): DevServerCommand;
 };
 
 export const expoBuildAdapter = (shimsDir = SHIMS_DIR): BuildAdapter => ({
@@ -67,6 +71,7 @@ export const expoBuildAdapter = (shimsDir = SHIMS_DIR): BuildAdapter => ({
   readAppInfo: (dir) => readAppInfo(dir),
   scan,
   build: createExpoAdapter({ shimsDir }).build,
+  devServer: (_dir, { port }) => expoDevServerCommand(port),
 });
 
 export const flutterBuildAdapter = (
@@ -80,6 +85,7 @@ export const flutterBuildAdapter = (
   readAppInfo: (dir) => flutter.readAppInfo(dir),
   scan: (dir, config) => flutter.scan(dir, config),
   build: flutter.createFlutterAdapter(dirs).build,
+  devServer: (_dir, { port }) => flutter.devServerCommand(port),
 });
 
 /** One adapter, or several asked in order (the first that detects the project is used). */

@@ -1,6 +1,16 @@
 // HAR replay: request keys, the recorded-response index, ordered replay and the miss policy.
-// Pure (URL, TextEncoder, atob, crypto.subtle), shared by sw.js and the tests.
+// Pure (URL, TextEncoder, atob, crypto.subtle), shared by sw.js and the tests. Keys and host lists
+// come from `@tapframe/core/har-key`, which `tapframe record` uses too (M3.2).
+import {
+  BODY_METHODS,
+  EMPTY_SHA256,
+  harKey,
+  hostListed,
+  normalizeUrl,
+} from '@tapframe/core/har-key';
 import type { NetworkPolicy } from '@tapframe/schema';
+
+export { BODY_METHODS, EMPTY_SHA256, harKey, normalizeUrl };
 
 export type HarHeader = { name: string; value: string };
 export type HarEntry = {
@@ -26,8 +36,6 @@ export type HarIndex = Map<string, RecordedResponse[]>;
 /** Request key → how many times it has been replayed. */
 export type ReplayCounters = Map<string, number>;
 
-export const BODY_METHODS: readonly string[] = ['POST', 'PUT', 'PATCH'];
-
 /** Body of the 503 sent on a miss that may not go to the network. */
 export const MISS_BODY = JSON.stringify({ error: 'tapframe: response not recorded' });
 
@@ -42,34 +50,6 @@ const DROPPED_HEADERS = new Set([
   'set-cookie2',
 ]);
 const NULL_BODY_STATUSES = new Set([204, 205, 304]);
-
-/**
- * `origin + path`, then the query with `ignoreParams` removed and the rest sorted by name,
- * then by value. The fragment is dropped.
- */
-export function normalizeUrl(url: string, ignoreParams: readonly string[]): string {
-  const u = new URL(url);
-  const params = [...u.searchParams].filter(([name]) => !ignoreParams.includes(name));
-  params.sort(([an, av], [bn, bv]) =>
-    an < bn ? -1 : an > bn ? 1 : av < bv ? -1 : av > bv ? 1 : 0,
-  );
-  const query = new URLSearchParams(params).toString();
-  return u.origin + u.pathname + (query ? `?${query}` : '');
-}
-
-/** HAR key: `METHOD normalized-url`, plus the body's sha256 for POST, PUT and PATCH. */
-export function harKey(
-  method: string,
-  url: string,
-  ignoreParams: readonly string[],
-  bodySha256 = EMPTY_SHA256,
-): string {
-  const m = method.toUpperCase();
-  const base = `${m} ${normalizeUrl(url, ignoreParams)}`;
-  return BODY_METHODS.includes(m) ? `${base} ${bodySha256}` : base;
-}
-
-export const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
 export async function sha256Hex(data: Uint8Array | string): Promise<string> {
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
@@ -143,17 +123,7 @@ export function planRequest(
 
 /** `liveHosts` entries are hosts (`api.example.com`, `localhost:8080`) or origins (`https://api.example.com`). */
 export function isLiveHost(url: string, liveHosts: readonly string[]): boolean {
-  const u = new URL(url);
-  return liveHosts.some((entry) => {
-    if (entry.includes('://')) {
-      try {
-        return new URL(entry).origin === u.origin;
-      } catch {
-        return false;
-      }
-    }
-    return entry.toLowerCase() === u.host || entry.toLowerCase() === u.hostname;
-  });
+  return hostListed(url, liveHosts);
 }
 
 /** Unique http(s) origins of the recorded requests, sorted. The worker adds them to the CSP (C1). */

@@ -66,6 +66,9 @@ jobs:
           cache: true
       # Builds fixtures/flutter-basic with the CLI, then runs the spec's E2E scenarios on it.
       - run: pnpm --filter tapframe e2e:flutter
+      # tapframe record: records copies of both fixtures through their dev servers (expo start --web,
+      # flutter run -d web-server), then builds and plays them with the recorded HAR.
+      - run: pnpm --filter tapframe e2e:record
 
       - if: failure()
         uses: actions/upload-artifact@v4

@@ -36,8 +36,22 @@ export type BuildOutput = {
   statusBar?: { style: 'dark-content' | 'light-content'; background: string };
 };
 
+/**
+ * How `tapframe record` starts the framework's own web dev server (M3.2). The CLI spawns it in the
+ * project and puts its recording proxy in front. The server must listen on 127.0.0.1:`port` only.
+ */
+export type DevServerCommand = {
+  /** A command on the PATH (`npx`, `flutter`) or an absolute path to an executable. */
+  command: string;
+  args: string[];
+  /** Added to the CLI's environment. */
+  env?: Record<string, string>;
+};
+
 export interface Adapter {
   id: AdapterId;
+  /** `tapframe record` (M3.2). Optional: a framework without it can't be recorded. */
+  devServer?(projectDir: string, opts: { port: number }): DevServerCommand;
   detect(projectDir: string): Promise<boolean>;
   /** The project's own toolchain: its installed `expo` decides the Node range (S1-node). */
   checkToolchain(projectDir: string): Promise<{ ok: boolean; message?: string }>;

@@ -8,3 +8,4 @@ export * from './inject.js';
 export * from './zip.js';
 export * from './secrets.js';
 export * from './adapter.js';
+export * from './har-key.js';

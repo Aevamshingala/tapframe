@@ -272,15 +272,18 @@ export function mergeReports(a: SecretReport, b: SecretReport): SecretReport {
   };
 }
 
-/** Build-log lines for a report. They name locations and kinds only, never values. */
-export function secretWarnings(report: SecretReport): string[] {
+/**
+ * Log lines for a report. They name locations and kinds only, never values. `stage` is where the
+ * cleaning ran: `pack` (tapframe build) or `record` (tapframe record, before the HAR is saved).
+ */
+export function secretWarnings(report: SecretReport, stage: 'pack' | 'record' = 'pack'): string[] {
   const lines: string[] = [];
   const removed = Object.entries(report.removedHeaders);
   if (removed.length || report.removedCookies) {
     const parts = removed.map(([name, n]) => `${name} ×${n}`);
     if (report.removedCookies) parts.push(`cookies ×${report.removedCookies}`);
     lines.push(
-      `Removed sensitive data from the recorded network before packing: ${parts.join(', ')}.`,
+      `Removed sensitive data from the recorded network ${stage === 'pack' ? 'before packing' : 'before saving'}: ${parts.join(', ')}.`,
     );
   }
   for (const f of report.findings) {
@@ -289,7 +292,9 @@ export function secretWarnings(report: SecretReport): string[] {
   if (report.moreFindings) lines.push(`…and ${report.moreFindings} more possible secrets.`);
   if (report.findings.length || report.moreFindings) {
     lines.push(
-      'A .tapframe file is public once embedded. Record with a test account, or remove these values, then build again.',
+      stage === 'pack'
+        ? 'A .tapframe file is public once embedded. Record with a test account, or remove these values, then build again.'
+        : 'A .tapframe file is public once embedded, and tapframe build packs this file. Record again with a test account, or remove these values before building.',
     );
   }
   return lines;

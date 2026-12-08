@@ -11,9 +11,17 @@ export const CLIENT_SCRIPTS =
  * that comes first), so they run before any app script. Running it again changes nothing.
  */
 export function injectClientHtml(html: string): string {
-  const stripped = html.split(CLIENT_SCRIPTS).join('');
+  return injectScriptsHtml(html, CLIENT_SCRIPTS);
+}
+
+/**
+ * Returns `html` with `tags` placed where `injectClientHtml` puts the client scripts (first in
+ * `<head>`). An existing copy of `tags` is removed first, so it runs once.
+ */
+export function injectScriptsHtml(html: string, tags: string): string {
+  const stripped = html.split(tags).join('');
   const at = insertionIndex(stripped);
-  return stripped.slice(0, at) + CLIENT_SCRIPTS + stripped.slice(at);
+  return stripped.slice(0, at) + tags + stripped.slice(at);
 }
 
 /** Injects the client scripts into `<webDir>/index.html` in place. */

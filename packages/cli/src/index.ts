@@ -50,3 +50,6 @@ export {
   type RunningServer,
 } from './serve.js';
 export { runInit, initialConfig, type Detector, type InitOptions } from './commands/init.js';
+export { RECORD_PORT, runRecord, type RecordDeps, type RecordOptions } from './commands/record.js';
+export { DEFAULT_HAR_PATH } from './har-file.js';
+export { parseHosts } from './har-record.js';

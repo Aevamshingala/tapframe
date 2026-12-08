@@ -239,6 +239,15 @@ describe('sanitizeHar', () => {
     expect(text).not.toContain(API_KEY.slice(0, 8));
   });
 
+  it('words the warnings for tapframe record (before saving) without values', () => {
+    const { report } = sanitizeHar(recordedHar(), 'seed/network.har');
+    const lines = secretWarnings(report, 'record');
+    expect(lines[0]).toMatch(/^Removed sensitive data from the recorded network before saving: /);
+    expect(lines.at(-1)).toContain('Record again with a test account');
+    expect(secretWarnings(report)[0]).toContain('before packing');
+    for (const secret of ALL_SECRETS) expect(lines.join('\n')).not.toContain(secret);
+  });
+
   it('scans other fields and files that are not a HAR', () => {
     const entry = {
       request: { method: 'GET', url: 'https://a.test/' },

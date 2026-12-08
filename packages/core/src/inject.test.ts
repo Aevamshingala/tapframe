@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CLIENT_SCRIPTS, injectClient, injectClientHtml } from './inject.js';
+import { CLIENT_SCRIPTS, injectClient, injectClientHtml, injectScriptsHtml } from './inject.js';
 import { tempDir } from './test-helpers.js';
 
 // Shape of the index.html that `expo export --platform web` writes (Spike 1).
@@ -70,6 +70,13 @@ describe('injectClientHtml', () => {
   it('moves a misplaced copy to the top instead of adding a second one', () => {
     const misplaced = EXPO_HTML.replace('</body>', `${CLIENT_SCRIPTS}</body>`);
     expect(injectClientHtml(misplaced)).toBe(injectClientHtml(EXPO_HTML));
+  });
+
+  it('injectScriptsHtml puts other tags in the same place, once (tapframe record)', () => {
+    const tag = '<script src="/__tapframe_record/t/recorder.js"></script>';
+    const out = injectScriptsHtml(EXPO_HTML, tag);
+    expect(out).toBe(injectClientHtml(EXPO_HTML).replace(CLIENT_SCRIPTS, tag));
+    expect(injectScriptsHtml(out, tag)).toBe(out);
   });
 });
 

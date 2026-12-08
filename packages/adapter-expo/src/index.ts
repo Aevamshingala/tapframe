@@ -4,6 +4,7 @@ import type { Adapter } from '@tapframe/core';
 import { readAppInfo } from './app-info.js';
 import { build, type BuildDeps } from './build.js';
 import { detectProject } from './detect.js';
+import { devServerCommand } from './dev-server.js';
 import { scan } from './scan.js';
 import { checkToolchain } from './toolchain.js';
 
@@ -33,6 +34,7 @@ export {
   writeShimMap,
 } from './wrappers.js';
 export { assertExpoInstalled, BARE_RN_WITHOUT_EXPO, detectProject } from './detect.js';
+export { DEV_SERVER_ENV, devServerCommand } from './dev-server.js';
 export { NOOP_SHIM, REGISTRY } from './registry.js';
 export { FRAMEWORK_PACKAGES, isAllowlisted, scan, WEB_FILE_SEARCH } from './scan.js';
 export {
@@ -51,6 +53,7 @@ export const expoAdapter: Omit<Adapter, 'build' | 'id'> = {
   checkToolchain: (dir) => checkToolchain(dir),
   readAppInfo: (dir) => readAppInfo(dir),
   scan,
+  devServer: (_dir, { port }) => devServerCommand(port),
 };
 
 /** The full adapter. `deps.shimsDir` is the CLI's `assets/rn-shims/`. */

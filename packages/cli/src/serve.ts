@@ -102,6 +102,11 @@ export async function listen(
   port: number,
   /** For the error: what the port is for, and how to fix a clash. */
   label: { role?: string; fix?: string } = {},
+  /**
+   * `ipv6: false` binds 127.0.0.1 only (tapframe record). `setup` runs on each server before it
+   * listens (e.g. to handle WebSocket upgrades).
+   */
+  opts: { ipv6?: boolean; setup?: (server: Server) => void } = {},
 ): Promise<RunningServer> {
   const servers: Server[] = [];
   const bind = (host: string, at: number) =>
@@ -112,6 +117,7 @@ export async function listen(
           res.end();
         });
       });
+      opts.setup?.(server);
       server.once('error', fail);
       server.listen(at, host, () => {
         servers.push(server);
@@ -136,6 +142,7 @@ export async function listen(
   }
   // Port 0 (tests) picks a free port; the IPv6 listener then uses the same one.
   const actual = (servers[0]!.address() as AddressInfo).port;
+  if (opts.ipv6 === false) return { url: `http://127.0.0.1:${actual}`, port: actual, close };
   // IPv6 loopback, so http://localhost works where it resolves to ::1 first. Optional.
   await bind('::1', actual).catch(() => undefined);
   return { url: `http://localhost:${actual}`, port: actual, close };

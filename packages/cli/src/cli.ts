@@ -9,6 +9,7 @@ import { runBuild, type BuildAdapters } from './commands/build.js';
 import { runDoctor } from './commands/doctor.js';
 import { runPreview, runServeRuntime, type ServeDeps } from './commands/preview.js';
 import { runInit, type Detector } from './commands/init.js';
+import { runRecord, type RecordDeps } from './commands/record.js';
 import { CliError, EXIT, toCliError, type ExitCode } from './errors.js';
 import { colorEnabled, createLogger, type Io, type Logger } from './logger.js';
 import { parsePort } from './serve.js';
@@ -23,6 +24,8 @@ export type RunOptions = {
   buildAdapter?: BuildAdapters;
   /** Server hooks for `preview` / `serve-runtime` (tests: asset folders, opener, when to stop). */
   serve?: ServeDeps;
+  /** Hooks for `record` (tests: dev server, when to stop). */
+  record?: RecordDeps;
 };
 
 const DEFAULT_DETECTORS: readonly Detector[] = [
@@ -66,6 +69,23 @@ const previewArgs = {
     description: 'Playground port (default 4280); the runtime uses the next one',
     valueHint: 'port',
   },
+  ...GLOBAL_ARGS,
+} as const satisfies ArgsDef;
+
+const recordArgs = {
+  hosts: {
+    type: 'string',
+    description: 'API hosts to record, comma-separated (host, host:port or https://origin)',
+    valueHint: 'list',
+  },
+  port: {
+    type: 'string',
+    description: 'Recording proxy port (default 4290)',
+    valueHint: 'port',
+  },
+  force: { type: 'boolean', description: 'Replace an existing recording' },
+  append: { type: 'boolean', description: 'Add to an existing recording' },
+  open: { type: 'boolean', default: true, description: 'Open the browser (--no-open to skip)' },
   ...GLOBAL_ARGS,
 } as const satisfies ArgsDef;
 
@@ -147,6 +167,28 @@ function commands(io: Io, log: (stdoutToStderr?: boolean) => Logger, opts: RunOp
           },
           log(),
           { ...(opts.buildAdapter ? { buildAdapter: opts.buildAdapter } : {}), ...opts.serve },
+        ),
+    }),
+    record: defineCommand({
+      meta: {
+        name: 'record',
+        description:
+          "Run the app's web dev server and record responses from --hosts to seed/network.har",
+      },
+      args: recordArgs,
+      run: ({ args }) =>
+        runRecord(
+          {
+            projectDir: io.cwd,
+            cliVersion: CLI_VERSION,
+            ...(args.hosts !== undefined ? { hosts: args.hosts } : {}),
+            ...(args.port !== undefined ? { port: parsePort(args.port) } : {}),
+            force: args.force === true,
+            append: args.append === true,
+            open: args.open !== false,
+          },
+          log(),
+          { ...(opts.buildAdapter ? { buildAdapter: opts.buildAdapter } : {}), ...opts.record },
         ),
     }),
     'serve-runtime': defineCommand({
