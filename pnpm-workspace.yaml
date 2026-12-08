@@ -1,7 +1,10 @@
 # fixtures/* are standalone apps (their own npm installs) that the CLI builds, like a user's project;
 # they aren't workspace packages. The exception is fixtures/next-basic: the CLI doesn't build it, it's
-# the host page for @tapframe/react and must use the local builds (`workspace:*`).
+# the host page for @tapframe/react and must use the local builds (`workspace:*`). The same goes for
+# the sample apps in examples/ (expo-sample, flutter-sample); only the acceptance page and its
+# Playwright check (examples/acceptance) are.
 packages:
   - 'packages/*'
   - 'apps/*'
   - 'fixtures/next-basic'
+  - 'examples/acceptance'

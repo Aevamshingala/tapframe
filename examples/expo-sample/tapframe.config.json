@@ -1,0 +1,9 @@
+{
+  "name": "Leaf Log",
+  "device": "iphone-16",
+  "look": "ios",
+  "shims": {
+    "expo-location": { "options": { "coords": { "latitude": 52.0907, "longitude": 5.1214 } } }
+  },
+  "seed": { "storage": "demo/storage.json", "network": "demo/network.har" }
+}

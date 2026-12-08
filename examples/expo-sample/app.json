@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Leaf Log",
+    "slug": "leaf-log",
+    "version": "1.0.0",
+    "scheme": "leaflog",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "dev.tapframe.example.leaflog"
+    },
+    "ios": {
+      "bundleIdentifier": "dev.tapframe.example.leaflog"
+    },
+    "plugins": ["expo-router", "expo-sharing"]
+  }
+}

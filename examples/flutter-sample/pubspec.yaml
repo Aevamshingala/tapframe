@@ -1,0 +1,27 @@
+name: tapframe_example_flutter_sample
+description: 'Trail Log: a small Flutter app for saving walking spots, used as the Tapframe Phase 1 acceptance sample.'
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.14.0
+
+# Exact versions; the plugins are the releases the Tapframe shims vendor. The app has no Tapframe
+# dependency: `tapframe build` swaps the plugins for their shims.
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
+  material_ui: 1.12.0
+  geolocator: 14.1.2
+  http: 1.6.0
+  image_picker: 1.2.4
+  share_plus: 13.3.1
+  shared_preferences: 2.5.6
+
+dev_dependencies:
+  flutter_lints: 6.0.0
+
+flutter:
+  uses-material-design: true

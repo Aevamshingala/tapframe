@@ -16,3 +16,8 @@ Tapframe — Build Spec (for the IDE).md
 dart/tapframe_shims/*/v*/NOTICE.md
 dart/**/.dart_tool
 dart/**/build
+# Flutter tool output of the standalone Flutter apps (fixtures/, examples/)
+fixtures/*/.dart_tool
+fixtures/*/build
+examples/*/.dart_tool
+examples/*/build

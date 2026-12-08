@@ -47,6 +47,18 @@ importers:
 
   apps/playground: {}
 
+  examples/acceptance:
+    devDependencies:
+      '@playwright/test':
+        specifier: 1.65.1
+        version: 1.65.1
+      '@tapframe/player':
+        specifier: workspace:*
+        version: link:../../packages/player
+      tapframe:
+        specifier: workspace:*
+        version: link:../../packages/cli
+
   fixtures/next-basic:
     dependencies:
       '@tapframe/react':

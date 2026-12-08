@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tapframe acceptance page</title>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      body {
+        margin: 0;
+        padding: 24px 16px 48px;
+        font-family: system-ui, sans-serif;
+        background: #f4f4f5;
+        color: #18181b;
+      }
+      main {
+        max-width: 900px;
+        margin: 0 auto;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 24px;
+      }
+      p {
+        line-height: 1.5;
+      }
+      code {
+        font-size: 0.95em;
+      }
+      .notice {
+        display: none;
+        margin: 12px 0;
+        padding: 12px 16px;
+        border-radius: 8px;
+        background: #fef3c7;
+        border: 1px solid #f59e0b;
+      }
+      .demos {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 32px;
+        justify-content: center;
+        margin-top: 24px;
+      }
+      figure {
+        margin: 0;
+        width: 380px;
+        max-width: 100%;
+      }
+      figcaption {
+        margin-bottom: 8px;
+        font-weight: 600;
+      }
+      figcaption span {
+        display: block;
+        font-weight: 400;
+        color: #52525b;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Tapframe acceptance page</h1>
+      <p>
+        A plain local HTML page with two <code>&lt;tap-frame&gt;</code> players. Each loads a demo
+        file built from a sample app in <code>examples/</code>, and both use
+        <code>tapframe serve-runtime</code> (<code>http://localhost:4281</code>) as their runtime
+        origin. Click a phone to start its demo.
+      </p>
+      <p id="no-player" class="notice" role="status">
+        <code>dist/player.js</code> is missing. Run <code>node examples/acceptance/build.mjs</code>
+        first.
+      </p>
+      <p id="no-demo" class="notice" role="status">
+        A demo file is missing from <code>dist/</code>. Run
+        <code>node examples/acceptance/build.mjs</code> first.
+      </p>
+      <p id="no-runtime" class="notice" role="status">
+        The runtime origin isn’t answering on <code>http://localhost:4281</code>. Run
+        <code>tapframe serve-runtime</code> in another terminal, then reload this page.
+      </p>
+      <div class="demos">
+        <figure>
+          <figcaption>
+            Leaf Log <span>Expo sample (examples/expo-sample), iPhone-style frame</span>
+          </figcaption>
+          <tap-frame
+            id="expo"
+            src="dist/expo-sample.tapframe"
+            device="iphone-16"
+            color="silver"
+            runtime-origin="http://localhost:4281"
+          ></tap-frame>
+        </figure>
+        <figure>
+          <figcaption>
+            Trail Log <span>Flutter sample (examples/flutter-sample), Pixel-style frame</span>
+          </figcaption>
+          <tap-frame
+            id="flutter"
+            src="dist/flutter-sample.tapframe"
+            device="pixel-8"
+            runtime-origin="http://localhost:4281"
+          ></tap-frame>
+        </figure>
+      </div>
+    </main>
+    <script>
+      const show = (id) => (document.getElementById(id).style.display = 'block');
+      // Every player event, with its time, for anyone curious (and the acceptance test).
+      window.__events = [];
+      for (const p of document.querySelectorAll('tap-frame')) {
+        for (const type of ['ready', 'start', 'screen', 'end', 'error'])
+          p.addEventListener(type, (e) =>
+            window.__events.push({ player: p.id, type, detail: e.detail, t: performance.now() }),
+          );
+        fetch(p.getAttribute('src'), { method: 'HEAD' })
+          .then((r) => r.ok || show('no-demo'))
+          .catch(() => show('no-demo'));
+      }
+      // An opaque response is enough to know the runtime server is up.
+      fetch('http://localhost:4281/runtime.html', { mode: 'no-cors' }).catch(() =>
+        show('no-runtime'),
+      );
+    </script>
+    <script src="dist/player.js" onerror="show('no-player')"></script>
+  </body>
+</html>

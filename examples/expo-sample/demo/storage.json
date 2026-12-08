@@ -1,0 +1,5 @@
+{
+  "storage": {
+    "plants": "[{\"id\":\"fern\",\"name\":\"Fern\",\"species\":\"Nephrolepis exaltata\",\"lastWatered\":\"2026-12-01\"},{\"id\":\"monstera\",\"name\":\"Monstera\",\"species\":\"Monstera deliciosa\",\"lastWatered\":\"2026-11-28\"},{\"id\":\"basil\",\"name\":\"Basil\",\"species\":\"Ocimum basilicum\",\"lastWatered\":null}]"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@tapframe/acceptance",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Phase 1 acceptance page: the Expo and Flutter sample apps playing in phone frames on a plain local HTML page, with tapframe serve-runtime as the runtime origin.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "demos": "node build.mjs",
+    "serve": "node serve.mjs",
+    "e2e": "playwright test",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@tapframe/player": "workspace:*",
+    "tapframe": "workspace:*"
+  }
+}
