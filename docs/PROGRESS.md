@@ -6,6 +6,22 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M3.5: Remaining RN shims: react-native-purchases, expo-apple-authentication, expo-sensors (2026-12-08)
+
+**Status:** ☑ done in speed mode (user, 2026-12-07: finish Phase 1 with subagents, no per-task approval stop). Built by a subagent in a worktree, reviewed and cherry-picked by the coordinator (`2c66273`).
+
+**Requirement:** ROADMAP M3.5; spec › Shims, React Native module map. Acceptance: fixture buttons work; tests pass.
+
+**Files:** `packages/shims-react-native/src/shims/{purchases.ts, auth.ts, sensors.ts (new)}`, `tsup.config.ts`, `src/api.test.ts`, `src/behavior.test.ts` (~20 new); `packages/cli/e2e/expo/expo.spec.ts` (+4); `fixtures/expo-basic/{app/index.tsx, tapframe.config.json, README.md, package.json, package-lock.json}`; spec (Shim ids rows, Fixture apps, End-to-end rows), DECISIONS M3.5-a…f, SECURITY.
+
+**Changes:** RevenueCat `Purchases` default export (offerings, purchases, customer info, users, enums as statics and named exports) sharing state with react-native-iap; Apple sign-in (credential per scope, refresh/sign-out/credential state, `formatFullName`, revoke listener, numeric enums, `AppleAuthenticationButton`); new `sensors` shim (Accelerometer, Gyroscope, Magnetometer, Barometer, MagnetometerUncalibrated at ≤ 10 Hz from `options.values`). Fixture: Subscribe, Restore, Apple button, Sensors.
+
+**Tests and results (rebased on 82fb6bb):** root build/lint/typecheck/test exit 0, format clean; shims-react-native 84 tests (was 59); `tapframe doctor` on the fixture: 6 work on web, 13 shimmed, 0 blocking; Expo E2E 49 passed, 2 skipped (first-load only in Chromium, by design), the 4 new tests in 3 browsers (Playwright on Windows, not real Safari, D9). An earlier run under load missed Firefox Loads' 5 s budget once; clean rerun passed.
+
+**Remaining limitations:** not covered: RevenueCat virtual currencies, paywalls, ad tracker; expo-sensors `DeviceSensor` base class; DeviceMotion/LightSensor/Pedometer don't emit. Simplified: intro offers, purchases per session not per user, no Apple logo on the button. iOS-look sensor sign and `APP_STORE` not device-checked. 3 fixture Expo packages were already behind SDK 58's expected versions.
+
+---
+
 ## M3.1: Phone/tablet full-screen overlay mode (2026-12-07)
 
 **Status:** ☑ approved by the user 2026-12-07 ("approved current phase"), with M3.1-a…d (approved up front 2026-12-04) and M3.1-e, M3.1-f. Committed on its own.

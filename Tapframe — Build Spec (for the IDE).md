@@ -588,12 +588,12 @@ A shim is a drop-in replacement for a native module with the same exported names
 | `storage` | In-memory key/value seeded from the `storage` map in `seed/storage.json`; cleared on reset | none |
 | `secure-storage` | Same as `storage`, separate namespace, seeded from the `secureStorage` map | none |
 | `filesystem` | In-memory file tree seeded from `seed/files/`; document dir `/demo/documents/`, cache dir `/demo/cache/`. Seed files are fetched on first read; the boot data has no file list, so `readDirectoryAsync` lists a seed file only after it has been read | none |
-| `purchases` | Products from `options.products` (`[{ id, title, price }]`; Flutter also reads `description` and `currencyCode`, see Flutter shims); purchase shows the sheet and resolves per reply; restore returns past demo purchases in this session | `purchase.sheet` |
+| `purchases` | Products from `options.products` (`[{ id, title, price }]`; Flutter and react-native-purchases also read `description` and `currencyCode`, react-native-purchases also `packageType` and `entitlement`, see DECISIONS M3.5-c); purchase shows the sheet and resolves per reply (react-native-purchases rejects a cancel with the SDK's cancel error, `userCancelled: true`: DECISIONS M3.5-b); restore returns past demo purchases in this session; react-native-iap and react-native-purchases share products and purchases (M3.5-a) | `purchase.sheet` |
 | `auth` | Sign-in returns `options.user` (default `{ id: 'demo', name: 'Demo User', email: 'demo@example.com' }`) | none |
 | `share` | Opens the player's share sheet | `share.open` |
 | `media-library` | Save downloads the file in the browser and shows a toast | `toast.show` |
 | `biometrics` | Shows prompt, resolves per reply | `biometric.prompt` |
-| `sensors` | Emits fixed readings at 10 Hz from `options.values` (format: Flutter shims › Options) | none |
+| `sensors` | Emits fixed readings at 10 Hz (at most; Expo `setUpdateInterval` can slow it) from `options.values` (format: Flutter shims › Options; expo-sensors reports the accelerometer in g, see DECISIONS M3.5-d) | none |
 | `noop` | Generic: a `Proxy` module where every export is a function. Names ending in `Async` return a resolved Promise (of `undefined`); all others return `undefined`, so used as a component they render nothing. Built as CommonJS (`module.exports = Proxy`), the one exception to ESM shims: see Prebuilt shims | none |
 
 ### React Native module map (`adapter-expo/src/registry.ts`)
@@ -1049,7 +1049,7 @@ Every package has unit tests, and two fixture apps are built and played end to e
 
 **`fixtures/expo-basic`** (latest Expo SDK, expo-router; a standalone npm project with exact versions and a committed `package-lock.json`, installed with `npm ci`; not a pnpm workspace package):
 
-- Home screen titled "Tapframe Fixture" with one button per shim: Haptics, Notify, Camera, Location, Share, Buy, Sign in, Save image, Biometric, Sensors (the Sensors button is added in Milestone 3, with the sensors shim).
+- Home screen titled "Tapframe Fixture" with one button per shim: Haptics, Notify, Camera, Location, Share, Buy, Sign in, Save image, Biometric, Sensors; where one shim covers two packages, each package has one: Buy (react-native-iap), Subscribe and Restore (react-native-purchases), Sign in (Google) and an `AppleAuthenticationButton` (M3.5-f).
 - Each button writes its result into a visible `<Text testID="result">` as `<Label>: <result>`. Share shows `Share: closed` once the sheet closes: `expo-sharing`'s `shareAsync` doesn't say whether the visitor shared or dismissed, and the shim doesn't invent a result.
 - A counter stored with AsyncStorage ("Count: N").
 - A `fetch` to `https://api.fixture.test/hello` whose response is recorded in `seed/network.har`; the result is shown on screen.
@@ -1080,6 +1080,10 @@ Setup: build the fixture with the CLI, start `tapframe preview --no-open --file 
 | Notification | Tap Notify | Banner with the fixture's title is visible in the player |
 | Share | Tap Share, choose Close | The player's share sheet closes and the result shows "Share: closed" |
 | Purchase | Tap Buy, choose Buy | Result shows "purchased" |
+| RevenueCat (Expo) | Tap Subscribe, choose Cancel; tap again, choose Buy | "Subscribe: cancelled", then "Subscribe: pro active" |
+| Shared purchases (Expo) | Tap Buy (choose Buy), then Restore | "Restore: fixture.pro" |
+| Apple sign in (Expo) | Tap the Apple button | "Apple sign in: signed in as Demo User" |
+| Sensors | Tap Sensors | Reading from `options.values` (Expo: in g) |
 | Camera | Tap Camera | Result shows the sample image size |
 | Storage | Tap counter twice, restart | Count resets to the seed value |
 | Network replay | Open home | Recorded response text visible; no real request leaves the test (assert with route interception) |
