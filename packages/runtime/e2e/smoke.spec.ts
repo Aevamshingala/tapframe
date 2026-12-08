@@ -1,11 +1,19 @@
 // M1.3 smoke tests: the assembled runtime (runtime.html + runtime.js + sw.js) in 3 browsers.
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { open, waitFor } from './helpers.js';
+
+// The build stamps the package version into runtime.js (one shared version, spec › Versioning policy).
+const RUNTIME_VERSION = (
+  JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+    version: string;
+  }
+).version;
 
 test('loads a hand-packed demo and serves it from the session cache', async ({ page }) => {
   await open(page, 'demo-a');
   const ready = await waitFor(page, 'demo-a', 'runtime.ready');
-  expect(ready.payload.runtimeVersion).toBe('0.0.0');
+  expect(ready.payload.runtimeVersion).toBe(RUNTIME_VERSION);
   const loaded = await waitFor(page, 'demo-a', 'runtime.loaded');
   expect((loaded.payload.manifest as { id: string }).id).toBe('com.tapframe.smoke');
 

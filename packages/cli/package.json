@@ -1,11 +1,21 @@
 {
   "name": "tapframe",
-  "version": "0.0.0",
-  "private": true,
-  "description": "The tapframe command: wires adapters and core together.",
+  "version": "0.1.0-beta.0",
+  "description": "Build an Expo, React Native or Flutter app into a .tapframe file and play it in a phone frame on any web page.",
+  "keywords": [
+    "tapframe",
+    "cli",
+    "expo",
+    "react-native",
+    "flutter",
+    "demo",
+    "phone-frame",
+    "web"
+  ],
+  "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19"
   },
   "bin": {
     "tapframe": "./dist/bin.js"
@@ -19,7 +29,9 @@
   },
   "files": [
     "dist",
-    "assets"
+    "assets",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsup",
@@ -46,5 +58,9 @@
     "@tapframe/playground": "workspace:*",
     "@tapframe/runtime": "workspace:*",
     "@tapframe/shims-react-native": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
   }
 }

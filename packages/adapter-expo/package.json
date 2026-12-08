@@ -1,11 +1,17 @@
 {
   "name": "@tapframe/adapter-expo",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Expo / React Native adapter for tapframe build.",
+  "version": "0.1.0-beta.0",
+  "description": "Expo / React Native adapter for the tapframe CLI (used by `tapframe build`).",
+  "keywords": [
+    "tapframe",
+    "expo",
+    "react-native",
+    "adapter"
+  ],
+  "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19"
   },
   "types": "./dist/index.d.ts",
   "exports": {
@@ -15,7 +21,9 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts --clean",
@@ -28,5 +36,9 @@
     "@tapframe/schema": "workspace:*",
     "execa": "9.6.1",
     "semver": "7.8.6"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
   }
 }

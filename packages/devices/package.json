@@ -1,11 +1,18 @@
 {
   "name": "@tapframe/devices",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Device presets and generic SVG phone frame drawings.",
+  "version": "0.1.0-beta.0",
+  "description": "Tapframe device presets and generic SVG phone frame drawings.",
+  "keywords": [
+    "tapframe",
+    "device",
+    "phone-frame",
+    "svg",
+    "presets"
+  ],
+  "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19"
   },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -25,7 +32,9 @@
   },
   "files": [
     "dist",
-    "devices.json"
+    "devices.json",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsup src/index.ts --format esm,cjs --dts --clean",
@@ -35,5 +44,9 @@
   },
   "dependencies": {
     "@tapframe/schema": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
   }
 }

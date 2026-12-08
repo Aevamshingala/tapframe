@@ -1,11 +1,12 @@
 {
   "name": "@tapframe/shims-react-native",
-  "version": "0.0.0",
+  "version": "0.1.0-beta.0",
   "private": true,
   "description": "Web stand-ins for React Native native modules, one entry per shimmed module.",
+  "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19"
   },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true,maxRetries:10,retryDelay:200})\" && tsup",

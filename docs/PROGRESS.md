@@ -6,6 +6,20 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ---
 
+## M3.6: READMEs, local quick start, npm publish prep (2026-12-08)
+
+**Status:** ☑ done in speed mode. Written by a subagent in a worktree (left uncommitted), applied to main and verified.
+
+**Requirement:** ROADMAP M3.6. Acceptance: a reviewer follows only the quick start; checked in the M3.7 final run.
+
+**Files:** `README.md`, `LICENSE`; `packages/*/README.md`, `LICENSE` in public packages; every `package.json` (version, licence, keywords, `files`, `publishConfig`, engines); `packages/runtime/e2e/smoke.spec.ts`.
+
+**Tests and results:** root build 11/11, typecheck 24/24, lint 13/13, test 22/22, format clean; runtime smoke E2E 54 passed (1 WebKit retry); `pnpm -r publish --dry-run`: 8 packages packed (`tapframe` 554 kB, 234 files).
+
+**Remaining limitations:** copyright holder to confirm; real publish by the user.
+
+---
+
 ## M3.7: sample apps for the Phase 1 final acceptance (2026-12-08)
 
 **Status:** ◐ sample apps ready (`79a086d`); final clean-setup acceptance pending.

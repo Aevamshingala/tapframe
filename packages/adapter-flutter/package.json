@@ -1,11 +1,16 @@
 {
   "name": "@tapframe/adapter-flutter",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Flutter adapter for tapframe build (drives the Flutter toolchain).",
+  "version": "0.1.0-beta.0",
+  "description": "Flutter adapter for the tapframe CLI (drives the Flutter toolchain for `tapframe build`).",
+  "keywords": [
+    "tapframe",
+    "flutter",
+    "adapter"
+  ],
+  "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19"
   },
   "types": "./dist/index.d.ts",
   "exports": {
@@ -16,7 +21,9 @@
   },
   "files": [
     "dist",
-    "assets"
+    "assets",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts --clean",
@@ -29,5 +36,9 @@
     "@tapframe/schema": "workspace:*",
     "execa": "9.6.1",
     "yaml": "2.9.1"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
   }
 }
