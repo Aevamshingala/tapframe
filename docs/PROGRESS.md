@@ -22,15 +22,15 @@ Each entry records: requirement · plan · files affected · changes made · tes
 
 ## M3.7: sample apps for the Phase 1 final acceptance (2026-12-08)
 
-**Status:** ◐ sample apps ready (`79a086d`); final clean-setup acceptance pending.
+**Status:** ☑ passed 2026-12-08, awaiting user approval. Sample apps `79a086d`; final run on a fresh clone of main (`0aed65b`).
 
 **Requirement:** ROADMAP M3.7, with D6/D7: the sample apps replace MommyColor and the user's Flutter app.
 
 **Files:** `examples/expo-sample/`, `examples/flutter-sample/`, `examples/acceptance/` (page on :5173, `build.mjs`, `serve.mjs`, Playwright check); `pnpm-workspace.yaml`; spec Phase 1 acceptance wording. DECISIONS M3.7-a…d.
 
-**Tests and results:** acceptance Playwright 30/30 when built by the agent.
+**Tests and results:** fresh `git clone` of main, following only the quick start (`pnpm install --frozen-lockfile`, `pnpm build`, `npm ci` in expo-sample, Flutter 3.50.1): both demos built (expo 342 KB, flutter 13.9 MB); `pnpm --filter @tapframe/acceptance e2e` **30 passed** (3 browsers). Full regression on main: build 11/11, typecheck 24/24, lint 13/13, test 22/22, format clean.
 
-**Remaining limitations:** final run on a clean setup following only the quick start still to do.
+**Remaining limitations:** same machine, not a new one (Node, pnpm store and Flutter already present); WebKit is Playwright on Windows, not real Safari/iOS (D9); CI never run (D4). A fresh `pnpm install` prints a harmless WARN that the `tapframe` bin can't be linked before the first build.
 
 ---
 
