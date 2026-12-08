@@ -1,7 +1,8 @@
 /// <reference lib="dom" />
 // M1.13 Expo E2E (spec › Testing › End-to-end): fixtures/expo-basic built with the CLI, served by
 // `tapframe preview`, played in the playground page. Mobile mode is M3.1 and drag-scroll is
-// Flutter-only, so those rows aren't here.
+// Flutter-only, so those rows aren't here. M3.5 adds the RevenueCat, Apple sign-in and Sensors
+// buttons (spec › Writing a new shim, step 5).
 import { expect, test, type Page } from '@playwright/test';
 
 type PlayerEvent = { player: string; type: string; detail: Record<string, unknown> | null };
@@ -91,6 +92,52 @@ test('Purchase: choosing Buy shows "purchased"', async ({ page }) => {
   await tap(page, 'btn-Buy');
   await player(page).getByRole('button', { name: 'Buy', exact: true }).click();
   await expect(result(page)).toHaveText('Buy: purchased');
+});
+
+test('RevenueCat: a cancelled sheet, then a purchase that unlocks the entitlement', async ({
+  page,
+}) => {
+  await open(page);
+  await play(page);
+  const sheet = player(page).getByRole('dialog', { name: 'Purchase' });
+  await tap(page, 'btn-Subscribe');
+  await expect(sheet).toContainText('Fixture Pro Monthly');
+  await expect(sheet).toContainText('$1.99');
+  await sheet.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(result(page)).toHaveText('Subscribe: cancelled');
+  await tap(page, 'btn-Subscribe');
+  await sheet.getByRole('button', { name: 'Buy', exact: true }).click();
+  await expect(result(page)).toHaveText('Subscribe: pro active');
+});
+
+test('Restore: react-native-purchases sees what react-native-iap bought', async ({ page }) => {
+  await open(page);
+  await play(page);
+  await tap(page, 'btn-Restore');
+  await expect(result(page)).toHaveText('Restore: nothing to restore');
+  await tap(page, 'btn-Buy');
+  await player(page).getByRole('button', { name: 'Buy', exact: true }).click();
+  await expect(result(page)).toHaveText('Buy: purchased');
+  await tap(page, 'btn-Restore');
+  await expect(result(page)).toHaveText('Restore: fixture.pro');
+});
+
+test('Apple sign in: the styled button signs in the demo user', async ({ page }) => {
+  await open(page);
+  await play(page);
+  const button = app(page).getByTestId('btn-Apple');
+  await expect(button).toHaveText('Sign in with Apple');
+  await expect(button).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+  await button.click();
+  await expect(result(page)).toHaveText('Apple sign in: signed in as Demo User');
+});
+
+test('Sensors: an accelerometer reading from options.values, in g', async ({ page }) => {
+  await open(page);
+  await play(page);
+  await tap(page, 'btn-Sensors');
+  // tapframe.config.json: x 4.9, z -1 m/s²; y keeps its 9.81 default (÷ 9.80665 → g).
+  await expect(result(page)).toHaveText('Sensors: x 0.50, y 1.00, z -0.10');
 });
 
 test('Camera: the sample image size', async ({ page }) => {

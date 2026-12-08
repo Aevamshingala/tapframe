@@ -17,6 +17,7 @@ const SHIMS = [
   'media-library',
   'biometrics',
   'filesystem',
+  'sensors',
 ];
 const common: Options = {
   platform: 'browser',

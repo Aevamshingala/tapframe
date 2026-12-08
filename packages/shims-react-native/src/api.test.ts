@@ -103,9 +103,37 @@ const API: Record<string, { shim: string; names: string[]; defaultExport?: strin
       'purchaseErrorListener',
     ],
   },
+  'react-native-purchases': {
+    shim: 'purchases',
+    names: ['PURCHASES_ERROR_CODE', 'PACKAGE_TYPE', 'LOG_LEVEL', 'PRODUCT_CATEGORY'],
+    defaultExport: [
+      'configure',
+      'getOfferings',
+      'purchasePackage',
+      'getCustomerInfo',
+      'restorePurchases',
+      'addCustomerInfoUpdateListener',
+      'removeCustomerInfoUpdateListener',
+      'logIn',
+      'logOut',
+      'setLogLevel',
+    ],
+  },
   '@react-native-google-signin/google-signin': {
     shim: 'auth',
     names: ['GoogleSignin', 'statusCodes'],
+  },
+  'expo-apple-authentication': {
+    shim: 'auth',
+    names: [
+      'signInAsync',
+      'isAvailableAsync',
+      'AppleAuthenticationButton',
+      'AppleAuthenticationScope',
+      'AppleAuthenticationButtonType',
+      'AppleAuthenticationButtonStyle',
+      'AppleAuthenticationCredentialState',
+    ],
   },
   'expo-sharing': { shim: 'share', names: ['isAvailableAsync', 'shareAsync'] },
   'expo-media-library': {
@@ -116,18 +144,34 @@ const API: Record<string, { shim: string; names: string[]; defaultExport?: strin
     shim: 'biometrics',
     names: ['hasHardwareAsync', 'isEnrolledAsync', 'authenticateAsync'],
   },
+  'expo-sensors': {
+    shim: 'sensors',
+    names: ['Accelerometer', 'Gyroscope', 'Magnetometer'],
+  },
 };
 
 const SHIM_IDS = [...new Set(Object.values(API).map((a) => a.shim))];
 
-/** Every function a module exposes, including methods of exported plain objects. */
+/**
+ * The one sanctioned rejection (DECISIONS M3.5): react-native-purchases' purchase calls reject with
+ * the SDK's cancel error when the sheet is cancelled, or there's no player to answer it.
+ */
+const REJECTS_WITH_CANCEL = /^default\.purchase/;
+
+const isClass = (f: unknown) =>
+  typeof f === 'function' && /^class\b/.test(Function.prototype.toString.call(f));
+
+/** Every function a module exposes, including methods of exported objects; not error classes. */
 function functionsOf(mod: Record<string, unknown>): [string, (...a: unknown[]) => unknown][] {
   const out: [string, (...a: unknown[]) => unknown][] = [];
   for (const [name, value] of Object.entries(mod)) {
+    if (isClass(value)) continue;
     if (typeof value === 'function') out.push([name, value as (...a: unknown[]) => unknown]);
     else if (value && typeof value === 'object' && !('forwardRef' in value)) {
       for (const [k, v] of Object.entries(value)) {
-        if (typeof v === 'function') out.push([`${name}.${k}`, v as (...a: unknown[]) => unknown]);
+        if (typeof v === 'function' && !isClass(v)) {
+          out.push([`${name}.${k}`, v as (...a: unknown[]) => unknown]);
+        }
       }
     }
   }
@@ -190,17 +234,22 @@ describe('shim API', () => {
         });
       }
       const mod = await load(id);
-      const pending: Promise<unknown>[] = [];
+      const pending: [string, Promise<unknown>][] = [];
       for (const [name, fn] of functionsOf(mod)) {
         for (const args of ARGS) {
           let result: unknown;
           expect(() => (result = fn(...args)), `${id}.${name}`).not.toThrow();
-          if (result instanceof Promise) pending.push(result);
+          if (result instanceof Promise) pending.push([name, result]);
         }
       }
-      const settled = Promise.allSettled(pending);
+      const settled = Promise.allSettled(pending.map(([, p]) => p));
       await vi.runAllTimersAsync();
-      for (const r of await settled) expect(r.status).toBe('fulfilled');
+      for (const [i, r] of (await settled).entries()) {
+        const name = pending[i]![0];
+        if (r.status === 'fulfilled') continue;
+        expect(name, `${id}.${name} rejected`).toMatch(REJECTS_WITH_CANCEL);
+        expect(r.reason).toMatchObject({ code: '1', userCancelled: true });
+      }
       resetGlobals();
     }
   });
@@ -211,8 +260,10 @@ describe('shim API', () => {
     const mod = await load(id);
     const fns = functionsOf(mod);
     for (const [, fn] of fns) {
-      fn();
-      fn();
+      for (let i = 0; i < 2; i++) {
+        const result = fn();
+        if (result instanceof Promise) result.catch(() => {}); // purchase calls reject on cancel
+      }
     }
     await vi.runAllTimersAsync();
     const lines = info.mock.calls.map((c) => String(c[0]));

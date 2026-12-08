@@ -268,6 +268,204 @@ describe('purchases', () => {
   });
 });
 
+describe('purchases (react-native-purchases)', () => {
+  const manifest = {
+    shims: {
+      'react-native-purchases': shim('purchases', {
+        products: [
+          {
+            id: 'pro.monthly',
+            title: 'Pro Monthly',
+            price: '$2.99',
+            description: 'All features',
+            packageType: 'monthly',
+            entitlement: 'pro',
+          },
+          { id: 'coins', title: 'Coins', price: '4,99 €', currencyCode: 'EUR' },
+          { id: 'odd', packageType: 'constructor' },
+        ],
+      }),
+    },
+  };
+
+  it('offers options.products in a current "default" offering', async () => {
+    mockTapframe({ manifest });
+    const { default: Purchases, PACKAGE_TYPE } = await load<Mod>('purchases');
+    expect(Purchases.configure({ apiKey: 'appl_x' })).toBeUndefined();
+    expect(await Purchases.isConfigured()).toBe(true);
+    const { all, current } = await Purchases.getOfferings();
+    expect(all).toEqual({ default: current });
+    expect(current.identifier).toBe('default');
+    expect(current.availablePackages.map((p: Mod) => [p.identifier, p.packageType])).toEqual([
+      ['$rc_monthly', PACKAGE_TYPE.MONTHLY],
+      ['coins', PACKAGE_TYPE.CUSTOM],
+      ['odd', PACKAGE_TYPE.CUSTOM],
+    ]);
+    expect(current.monthly).toBe(current.availablePackages[0]);
+    expect(current.annual).toBeNull();
+    expect(current.monthly.product).toMatchObject({
+      identifier: 'pro.monthly',
+      title: 'Pro Monthly',
+      description: 'All features',
+      price: 2.99,
+      priceString: '$2.99',
+      currencyCode: 'USD',
+      productCategory: 'SUBSCRIPTION',
+      productType: 'AUTO_RENEWABLE_SUBSCRIPTION',
+      subscriptionPeriod: 'P1M',
+      presentedOfferingContext: { offeringIdentifier: 'default' },
+    });
+    expect(current.availablePackages[1].product).toMatchObject({
+      price: 4.99,
+      currencyCode: 'EUR',
+      productCategory: 'NON_SUBSCRIPTION',
+      subscriptionPeriod: null,
+    });
+    expect(await Purchases.getProducts(['coins', 'nope'])).toEqual([
+      expect.objectContaining({ identifier: 'coins', presentedOfferingIdentifier: null }),
+    ]);
+  });
+
+  it('with no products: no current offering', async () => {
+    const { default: Purchases } = await load<Mod>('purchases');
+    expect(await Purchases.getOfferings()).toEqual({ all: {}, current: null });
+  });
+
+  it('purchasePackage shows the sheet and unlocks the entitlement', async () => {
+    vi.useFakeTimers({ now: new Date('2026-01-31T12:00:00Z'), toFake: ['Date'] });
+    const calls = mockTapframe({
+      manifest,
+      replies: { 'purchase.sheet': { result: 'purchased' } },
+    });
+    const { default: Purchases } = await load<Mod>('purchases');
+    const listener = vi.fn();
+    Purchases.addCustomerInfoUpdateListener(listener);
+    const before = await Purchases.getCustomerInfo();
+    expect(before.entitlements.active).toEqual({});
+    const { current } = await Purchases.getOfferings();
+    const result = await Purchases.purchasePackage(current.monthly);
+    expect(calls).toEqual([
+      {
+        type: 'purchase.sheet',
+        payload: { productId: 'pro.monthly', title: 'Pro Monthly', price: '$2.99' },
+      },
+    ]);
+    expect(result.productIdentifier).toBe('pro.monthly');
+    expect(result.transaction).toMatchObject({
+      productIdentifier: 'pro.monthly',
+      purchaseDate: '2026-01-31T12:00:00.000Z',
+    });
+    const info = result.customerInfo;
+    expect(info.entitlements.active.pro).toMatchObject({
+      identifier: 'pro',
+      isActive: true,
+      willRenew: true,
+      productIdentifier: 'pro.monthly',
+      store: 'PLAY_STORE',
+      isSandbox: true,
+      expirationDate: '2026-02-28T12:00:00.000Z', // a month on, clamped to the month's end
+    });
+    expect(info.activeSubscriptions).toEqual(['pro.monthly']);
+    expect(info.allPurchasedProductIdentifiers).toEqual(['pro.monthly']);
+    expect(info.latestExpirationDate).toBe('2026-02-28T12:00:00.000Z');
+    expect(listener).toHaveBeenCalledWith(info);
+    expect(Purchases.removeCustomerInfoUpdateListener(listener)).toBe(true);
+    expect(Purchases.removeCustomerInfoUpdateListener(listener)).toBe(false);
+  });
+
+  it('a cancelled sheet rejects with the SDK’s cancel error', async () => {
+    mockTapframe({ manifest, replies: { 'purchase.sheet': { result: 'cancelled' } } });
+    const {
+      default: Purchases,
+      PURCHASES_ERROR_CODE,
+      isPurchasesError,
+    } = await load<Mod>('purchases');
+    const { current } = await Purchases.getOfferings();
+    const error = await Purchases.purchasePackage(current.monthly).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toMatchObject({
+      code: PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR,
+      message: 'Purchase was cancelled.',
+      readableErrorCode: 'PURCHASE_CANCELLED',
+      userInfo: { readableErrorCode: 'PURCHASE_CANCELLED' },
+      underlyingErrorMessage: '',
+      userCancelled: true,
+    });
+    expect(isPurchasesError(error)).toBe(true);
+    await expect(Purchases.purchaseProduct('coins')).rejects.toMatchObject({ code: '1' });
+    expect((await Purchases.getCustomerInfo()).allPurchasedProductIdentifiers).toEqual([]);
+  });
+
+  it('shares this session’s purchases with react-native-iap, both ways', async () => {
+    mockTapframe({ manifest, replies: { 'purchase.sheet': { result: 'purchased' } } });
+    const mod = await load<Mod>('purchases');
+    const Purchases = mod.default;
+    const infoListener = vi.fn();
+    Purchases.addCustomerInfoUpdateListener(infoListener);
+    await mod.requestPurchase({ sku: 'coins' });
+    expect(infoListener).toHaveBeenCalledTimes(1);
+    const [coins] = await Purchases.getProducts(['coins']);
+    await Purchases.purchaseStoreProduct(coins);
+    const restored = await Purchases.restorePurchases();
+    expect(restored.allPurchasedProductIdentifiers).toEqual(['coins']);
+    expect(restored.nonSubscriptionTransactions).toHaveLength(2);
+    expect(restored.entitlements.active.coins).toMatchObject({ willRenew: false });
+    expect(restored.entitlements.active.coins.expirationDate).toBeNull();
+    expect((await mod.getAvailablePurchases()).map((p: Mod) => p.productId)).toEqual([
+      'coins',
+      'coins',
+    ]);
+  });
+
+  it('ids like __proto__ stay ordinary keys', async () => {
+    mockTapframe({
+      manifest: {
+        shims: {
+          'react-native-purchases': shim('purchases', {
+            products: [{ id: 'p', entitlement: '__proto__' }],
+          }),
+        },
+      },
+      replies: { 'purchase.sheet': { result: 'purchased' } },
+    });
+    const { default: Purchases } = await load<Mod>('purchases');
+    await Purchases.purchaseProduct('p');
+    await Purchases.purchaseProduct('__proto__');
+    const info = await Purchases.getCustomerInfo();
+    expect(Object.getPrototypeOf(info.entitlements.active)).toBe(Object.prototype);
+    expect(Object.keys(info.entitlements.active)).toEqual(['__proto__']);
+    expect(Object.keys(info.allPurchaseDates)).toEqual(['p', '__proto__']);
+    expect(({} as Record<string, unknown>).isActive).toBeUndefined();
+  });
+
+  it('app user ids, eligibility, and unknown methods resolve undefined', async () => {
+    mockTapframe({ manifest: { platformLook: 'ios' } });
+    const { default: Purchases } = await load<Mod>('purchases');
+    expect(await Purchases.isConfigured()).toBe(false);
+    Purchases.configure({ apiKey: 'x', appUserID: 'user-1' });
+    expect(await Purchases.getAppUserID()).toBe('user-1');
+    expect(await Purchases.isAnonymous()).toBe(false);
+    const login = await Purchases.logIn('user-2');
+    expect(login).toMatchObject({ created: false, customerInfo: { originalAppUserId: 'user-2' } });
+    await Purchases.logOut();
+    expect(await Purchases.isAnonymous()).toBe(true);
+    expect(await Purchases.checkTrialOrIntroductoryPriceEligibility(['a'])).toEqual({
+      a: { status: 3, description: 'No intro offer in this demo' },
+    });
+    expect(await Purchases.canMakePayments()).toBe(true);
+    expect(Purchases.PACKAGE_TYPE.ANNUAL).toBe('ANNUAL');
+    expect(Purchases.LOG_LEVEL.DEBUG).toBe('DEBUG');
+    await expect(Purchases.setLogLevel(Purchases.LOG_LEVEL.DEBUG)).resolves.toBeUndefined();
+    await expect(Purchases.setOnesignalID('x')).resolves.toBeUndefined();
+    expect(Purchases.setOnesignalID).toBe(Purchases.setOnesignalID);
+    expect(Purchases.SOME_NEW_ENUM).toBeUndefined();
+    expect(Purchases.then).toBeUndefined();
+    expect(vi.mocked(console.info)).toHaveBeenCalledWith(
+      '[tapframe] react-native-purchases.setOnesignalID',
+    );
+  });
+});
+
 describe('auth', () => {
   it('signs in as the default user, in both response shapes', async () => {
     const { GoogleSignin, isSuccessResponse } = await load<Mod>('auth');
@@ -300,6 +498,234 @@ describe('auth', () => {
     const el = GoogleSigninButton({ onPress }) as Element;
     expect(el).toMatchObject({ type: 'Pressable', props: { onPress } });
     expect(GoogleSigninButton.Size.Wide).toBe(1);
+  });
+
+  it('expo-apple-authentication: a credential for the demo user, name and email per scope', async () => {
+    const apple = await load<Mod>('auth');
+    expect(await apple.isAvailableAsync()).toBe(true);
+    const { FULL_NAME, EMAIL } = apple.AppleAuthenticationScope;
+    const c = await apple.signInAsync({ requestedScopes: [FULL_NAME, EMAIL], state: 's1' });
+    expect(c).toEqual({
+      user: 'demo',
+      state: 's1',
+      fullName: {
+        namePrefix: null,
+        givenName: 'Demo',
+        middleName: null,
+        familyName: 'User',
+        nameSuffix: null,
+        nickname: null,
+      },
+      email: 'demo@example.com',
+      realUserStatus: apple.AppleAuthenticationUserDetectionStatus.LIKELY_REAL,
+      identityToken: 'tapframe-demo-id-token',
+      authorizationCode: 'tapframe-demo-authorization-code',
+    });
+    expect(apple.formatFullName(c.fullName)).toBe('Demo User');
+    expect(apple.formatFullName(c.fullName, 'short')).toBe('Demo');
+    const bare = await apple.signInAsync();
+    expect(bare).toMatchObject({ user: 'demo', state: null, fullName: null, email: null });
+    expect(await apple.refreshAsync({ user: 'demo' })).toMatchObject({ user: 'demo' });
+    expect(await apple.signOutAsync({ user: 'demo' })).toMatchObject({ user: 'demo' });
+    expect(await apple.getCredentialStateAsync('demo')).toBe(
+      apple.AppleAuthenticationCredentialState.AUTHORIZED,
+    );
+    expect(apple.AppleAuthenticationScope[0]).toBe('FULL_NAME'); // a real TS enum
+    const sub = apple.addRevokeListener(() => {});
+    expect(() => sub.remove()).not.toThrow();
+    // Apple and Google sign-ins are separate.
+    expect(apple.GoogleSignin.getCurrentUser()).toBeNull();
+  });
+
+  it('expo-apple-authentication reads options.user (shared with Google)', async () => {
+    mockTapframe({
+      manifest: {
+        shims: {
+          'expo-apple-authentication': shim('auth', {
+            user: { id: 'u1', name: 'Ada Lovelace', email: 'ada@example.com' },
+          }),
+        },
+      },
+    });
+    const apple = await load<Mod>('auth');
+    const c = await apple.signInAsync({ requestedScopes: [0, 1] });
+    expect(c).toMatchObject({
+      user: 'u1',
+      email: 'ada@example.com',
+      fullName: { givenName: 'Ada', familyName: 'Lovelace' },
+    });
+    expect((await apple.GoogleSignin.signIn()).data.user.email).toBe('ada@example.com');
+  });
+
+  it('AppleAuthenticationButton renders a styled button per type and style', async () => {
+    const {
+      AppleAuthenticationButton,
+      AppleAuthenticationButtonType,
+      AppleAuthenticationButtonStyle,
+    } = await load<Mod>('auth');
+    const onPress = vi.fn();
+    const el = AppleAuthenticationButton({
+      onPress,
+      buttonType: AppleAuthenticationButtonType.CONTINUE,
+      buttonStyle: AppleAuthenticationButtonStyle.WHITE_OUTLINE,
+      cornerRadius: 12,
+      style: { width: 200, height: 44, backgroundColor: 'red', borderRadius: 0 },
+      testID: 'apple',
+    }) as Element;
+    expect(el).toMatchObject({
+      type: 'Pressable',
+      props: { onPress, testID: 'apple', accessibilityRole: 'button' },
+    });
+    const style = el.props.style as Record<string, unknown>[];
+    // The look comes last, so `style` can't change the colours or the radius, as on iOS.
+    expect(Object.assign({}, ...style)).toMatchObject({
+      width: 200,
+      height: 44,
+      backgroundColor: '#ffffff',
+      borderColor: '#000000',
+      borderWidth: 1,
+      borderRadius: 12,
+    });
+    expect(el.props.children).toMatchObject({
+      type: 'Text',
+      props: { children: 'Continue with Apple', style: { color: '#000000' } },
+    });
+    const plain = AppleAuthenticationButton({ buttonType: 99, buttonStyle: -1 }) as Element;
+    expect((plain.props.children as Element).props.children).toBe('Sign in with Apple');
+    expect(Object.assign({}, ...(plain.props.style as object[]))).toMatchObject({
+      backgroundColor: '#000000',
+      borderRadius: 6,
+    });
+  });
+});
+
+describe('sensors', () => {
+  it('each sensor emits its default reading at 10 Hz and stops on remove', async () => {
+    vi.useFakeTimers();
+    const s = await load<Mod>('sensors');
+    const acc = vi.fn();
+    const sub = s.Accelerometer.addListener(acc);
+    expect(s.Accelerometer.hasListeners()).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(acc).toHaveBeenCalledTimes(1); // soon after subscribing
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(acc).toHaveBeenCalledTimes(11);
+    const first = acc.mock.calls[0]![0];
+    // m/s² → g as expo-sensors does on Android: 9.81 / 9.80665.
+    expect(first.x).toBe(0);
+    expect(first.y).toBeCloseTo(1.00034, 5);
+    expect(first.z).toBe(0);
+    expect(typeof first.timestamp).toBe('number');
+    sub.remove();
+    sub.remove();
+    expect(s.Accelerometer.getListenerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(acc).toHaveBeenCalledTimes(11);
+    expect(vi.getTimerCount()).toBe(0);
+
+    const gyro = vi.fn();
+    const mag = vi.fn();
+    s.Gyroscope.addListener(gyro);
+    s.Magnetometer.addListener(mag);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(gyro.mock.calls[0]![0]).toMatchObject({ x: 0, y: 0, z: 0 });
+    expect(mag.mock.calls[0]![0]).toMatchObject({ x: 0, y: 22, z: -42 });
+    s.Gyroscope.removeAllListeners();
+    s.Magnetometer.removeAllListeners();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('reads options.values; a missing axis keeps its default; the iOS look flips the accelerometer', async () => {
+    vi.useFakeTimers();
+    mockTapframe({
+      manifest: {
+        platformLook: 'ios',
+        shims: {
+          'expo-sensors': shim('sensors', {
+            values: {
+              accelerometer: { x: 9.80665, z: 'nope' },
+              gyroscope: { x: 0.5, y: -0.25, z: 1 },
+              magnetometer: { y: 30 },
+              barometer: { pressure: 990 },
+            },
+          }),
+        },
+      },
+    });
+    const s = await load<Mod>('sensors');
+    const got: Record<string, Mod> = {};
+    for (const name of ['Accelerometer', 'Gyroscope', 'Magnetometer', 'Barometer']) {
+      s[name].addListener((m: Mod) => (got[name] = m));
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect(got.Accelerometer!.x).toBeCloseTo(-1, 10);
+    expect(got.Accelerometer!.y).toBeCloseTo(-1.00034, 5);
+    expect(Object.is(got.Accelerometer!.z, 0)).toBe(true);
+    expect(got.Gyroscope).toMatchObject({ x: 0.5, y: -0.25, z: 1 });
+    expect(got.Magnetometer).toMatchObject({ x: 0, y: 30, z: -42 });
+    expect(got.Barometer).toMatchObject({ pressure: 990, relativeAltitude: 0 });
+  });
+
+  it('setUpdateInterval slows a sensor down, but never past 10 Hz', async () => {
+    vi.useFakeTimers();
+    const s = await load<Mod>('sensors');
+    const cb = vi.fn();
+    s.Gyroscope.setUpdateInterval(16);
+    s.Gyroscope.addListener(cb);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(cb).toHaveBeenCalledTimes(11);
+    s.Gyroscope.setUpdateInterval(500);
+    cb.mockClear();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(cb).toHaveBeenCalledTimes(2);
+    s.Gyroscope.setUpdateInterval('fast');
+    s.Gyroscope.setUpdateInterval(NaN);
+    cb.mockClear();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(cb).toHaveBeenCalledTimes(2);
+  });
+
+  it('the same listener twice is two subscriptions; removeSubscription removes one', async () => {
+    vi.useFakeTimers();
+    const s = await load<Mod>('sensors');
+    const cb = vi.fn();
+    const a = s.Magnetometer.addListener(cb);
+    s.Magnetometer.addListener(cb);
+    expect(s.Magnetometer.getListenerCount()).toBe(2);
+    s.Magnetometer.removeSubscription(a);
+    expect(s.Magnetometer.getListenerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cb).toHaveBeenCalledTimes(1);
+    s.Magnetometer.removeAllListeners();
+  });
+
+  it('a throwing listener doesn’t stop the others', async () => {
+    vi.useFakeTimers();
+    const s = await load<Mod>('sensors');
+    const ok = vi.fn();
+    s.Accelerometer.addListener(() => {
+      throw new Error('app bug');
+    });
+    s.Accelerometer.addListener(ok);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ok).toHaveBeenCalledTimes(1);
+    s.Accelerometer.removeAllListeners();
+  });
+
+  it('available and granted; DeviceMotion, LightSensor and Pedometer are unavailable', async () => {
+    vi.useFakeTimers();
+    const s = await load<Mod>('sensors');
+    expect(await s.Accelerometer.isAvailableAsync()).toBe(true);
+    expect(await s.Magnetometer.requestPermissionsAsync()).toMatchObject({ granted: true });
+    expect(await s.DeviceMotion.isAvailableAsync()).toBe(false);
+    expect(await s.LightSensor.isAvailableAsync()).toBe(false);
+    const cb = vi.fn();
+    s.DeviceMotion.addListener(cb);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(cb).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await s.Pedometer.isAvailableAsync()).toBe(false);
+    expect(await s.Pedometer.getStepCountAsync(new Date(), new Date())).toEqual({ steps: 0 });
   });
 });
 

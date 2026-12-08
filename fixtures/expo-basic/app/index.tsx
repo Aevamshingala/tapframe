@@ -1,7 +1,10 @@
 // Tapframe fixture home (spec › Testing › Fixture apps): one button per shim, each writing its result
 // into <Text testID="result">; a counter stored with AsyncStorage; a fetch answered by seed/network.har.
+// Where one shim stands in for two packages, both get a button: Buy (react-native-iap) and Subscribe
+// and Restore (react-native-purchases); Sign in (Google) and Apple's own sign-in button.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -9,13 +12,17 @@ import * as Location from 'expo-location';
 import * as MediaLibrary from 'expo-media-library';
 import * as Notifications from 'expo-notifications';
 import { Link } from 'expo-router';
+import { Accelerometer, type AccelerometerMeasurement } from 'expo-sensors';
 import * as Sharing from 'expo-sharing';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as RNIap from 'react-native-iap';
+import Purchases, { type PurchasesError } from 'react-native-purchases';
 
 export const API_URL = 'https://api.fixture.test/hello';
 const PRODUCT_ID = 'fixture.pro';
+/** The RevenueCat entitlement the monthly subscription unlocks (tapframe.config.json). */
+const ENTITLEMENT = 'pro';
 /** A 1×1 PNG, so "Save image" needs no network. */
 const PIXEL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -29,6 +36,8 @@ Notifications.setNotificationHandler({
   }),
 });
 GoogleSignin.configure({});
+// A placeholder key: in a demo the shim answers, and nothing reaches RevenueCat.
+Purchases.configure({ apiKey: 'tapframe_fixture_placeholder' });
 
 type SignInResult = {
   data?: { user?: { name?: string | null } } | null;
@@ -93,6 +102,28 @@ const ACTIONS: [string, () => Promise<string>][] = [
     },
   ],
   [
+    'Subscribe',
+    async () => {
+      const { current } = await Purchases.getOfferings();
+      const pkg = current?.monthly ?? current?.availablePackages[0];
+      if (!pkg) return 'no offering';
+      try {
+        const { customerInfo } = await Purchases.purchasePackage(pkg);
+        return customerInfo.entitlements.active[ENTITLEMENT] ? `${ENTITLEMENT} active` : 'inactive';
+      } catch (e) {
+        if ((e as PurchasesError).userCancelled) return 'cancelled';
+        throw e;
+      }
+    },
+  ],
+  [
+    'Restore',
+    async () => {
+      const info = await Purchases.restorePurchases();
+      return info.allPurchasedProductIdentifiers.join(', ') || 'nothing to restore';
+    },
+  ],
+  [
     'Save image',
     async () => {
       await MediaLibrary.saveToLibraryAsync(PIXEL);
@@ -106,7 +137,31 @@ const ACTIONS: [string, () => Promise<string>][] = [
       return r.success ? 'success' : 'failed';
     },
   ],
+  [
+    'Sensors',
+    async () => {
+      // One accelerometer reading, then unsubscribe.
+      const m = await new Promise<AccelerometerMeasurement>((resolve) => {
+        const sub = Accelerometer.addListener((reading) => {
+          sub.remove();
+          resolve(reading);
+        });
+      });
+      return `x ${m.x.toFixed(2)}, y ${m.y.toFixed(2)}, z ${m.z.toFixed(2)}`;
+    },
+  ],
 ];
+
+async function appleSignIn(): Promise<string> {
+  const c = await AppleAuthentication.signInAsync({
+    requestedScopes: [
+      AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+      AppleAuthentication.AppleAuthenticationScope.EMAIL,
+    ],
+  });
+  const name = [c.fullName?.givenName, c.fullName?.familyName].filter(Boolean).join(' ');
+  return name ? `signed in as ${name}` : 'no name';
+}
 
 export default function Home() {
   const [result, setResult] = useState('Tap a button');
@@ -153,6 +208,14 @@ export default function Home() {
           </Pressable>
         ))}
       </View>
+      <AppleAuthentication.AppleAuthenticationButton
+        testID="btn-Apple"
+        buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+        buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+        cornerRadius={8}
+        style={styles.apple}
+        onPress={run('Apple sign in', appleSignIn)}
+      />
       <Pressable testID="counter" onPress={increment} style={styles.button}>
         <Text style={styles.buttonText}>Count: {count ?? '…'}</Text>
       </Pressable>
@@ -181,6 +244,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   buttonText: { color: '#ffffff', fontWeight: '600' },
+  apple: { width: 220, height: 44 },
   links: { flexDirection: 'row', gap: 16 },
   link: { color: '#4f46e5', fontWeight: '600', paddingVertical: 8 },
 });

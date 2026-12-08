@@ -3,7 +3,21 @@
   "look": "android",
   "shims": {
     "react-native-iap": {
-      "options": { "products": [{ "id": "fixture.pro", "title": "Fixture Pro", "price": "$4.99" }] }
+      "options": {
+        "products": [
+          { "id": "fixture.pro", "title": "Fixture Pro", "price": "$4.99" },
+          {
+            "id": "fixture.pro.monthly",
+            "title": "Fixture Pro Monthly",
+            "price": "$1.99",
+            "packageType": "MONTHLY",
+            "entitlement": "pro"
+          }
+        ]
+      }
+    },
+    "expo-sensors": {
+      "options": { "values": { "accelerometer": { "x": 4.9, "z": -1 } } }
     }
   },
   "seed": { "storage": "demo/storage.json", "network": "demo/network.har" },
